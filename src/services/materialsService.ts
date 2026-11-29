@@ -18,7 +18,7 @@ export interface MaterialType { code: MaterialCode; name: string; short: string;
 /** The catalogue (the same six rows as public.material_types). */
 export const MATERIALS: MaterialType[] = [
   { code: 'SIM', name: 'SIM Card', short: 'SIM', deviceType: 'BOTH', tracking: 'SERIAL', kitRule: 'CONNECTION' },
-  { code: 'BATTERY', name: 'Battery', short: 'Battery', deviceType: 'POS', tracking: 'SERIAL', kitRule: 'DEFAULT' },
+  { code: 'BATTERY', name: 'Battery', short: 'Battery', deviceType: 'BOTH', tracking: 'SERIAL', kitRule: 'DEFAULT' },
   { code: 'POS_ADAPTOR', name: 'POS AC Adaptor', short: 'AC Adaptor', deviceType: 'POS', tracking: 'QTY', kitRule: 'DEFAULT' },
   { code: 'STAND', name: 'POS Stand', short: 'Stand', deviceType: 'POS', tracking: 'QTY', kitRule: 'OPTIONAL' },
   { code: 'DOCK', name: 'Charging Dock', short: 'Dock', deviceType: 'POS', tracking: 'QTY', kitRule: 'OPTIONAL' },
@@ -514,7 +514,39 @@ export function deriveDeviceKitMaterials(devices: Device[], group?: DeviceGroup)
         });
       }
     } else if (d.type === 'Sound Box') {
-      // Sound Box AC Adaptor (Quantity-controlled, 1 per installed Sound Box at merchant)
+      // 1. Battery serial on Sound Box (mirrors POS Terminal battery tracking)
+      if (d.batterySerial && d.batterySerial.trim()) {
+        const bat = d.batterySerial.trim();
+        if (bat !== 'N/A' && bat !== '-' && bat !== '—') {
+          const st: SerialStatus =
+            isInstalled
+              ? 'AT_MERCHANT'
+              : d.stage === 'LOST'
+              ? 'LOST'
+              : d.stage === 'FAULTY'
+              ? 'FAULTY'
+              : d.stage === 'HQ_STOCK' || branchId === '100'
+              ? 'HQ_STOCK'
+              : 'BRANCH_RESERVE';
+
+          items.push({
+            code: 'BATTERY',
+            serial: bat,
+            status: st,
+            branchId,
+            deviceSerial: d.serial,
+            mid: d.mid || null,
+            merchantName: d.merchantName || null,
+            reqId: null,
+            blocked: false,
+            note: `Model: ${d.model || 'Sound Box'}`,
+            updatedAt: d.deployedDate || d.updatedAt || nowStr,
+            updatedBy: d.staff || null,
+          });
+        }
+      }
+
+      // 2. Sound Box AC Adaptor (Quantity-controlled, 1 per installed Sound Box at merchant)
       if (isInstalled) {
         items.push({
           code: 'SB_ADAPTOR',

@@ -217,6 +217,9 @@ const STRIP_LG_COLS: Record<number, string> = {
   5: 'lg:grid-cols-5',
 };
 
+const materialLabelForGroup = (code: MaterialCode, group: DeviceGroup): string =>
+  group === 'SB' && code === 'BATTERY' ? 'Sound Box Battery' : materialName(code);
+
 const MaterialSummaryCardsStrip: React.FC<{
   codes: MaterialCode[];
   summaries: Partial<Record<MaterialCode, MaterialSummaryMetric>>;
@@ -333,7 +336,7 @@ const MaterialSummaryCardsStrip: React.FC<{
                 }`}>
                   <IconComp className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-800 truncate">{materialName(c)}</span>
+                <span className="text-xs font-bold text-slate-800 truncate">{materialLabelForGroup(c, hardwareGroup)}</span>
               </div>
               {isSelected && (
                 <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-[#155484] text-white shrink-0">
@@ -488,7 +491,7 @@ const ProductStockPageComponent: React.FC<{
         const s = materialSnap.summaries[m.code];
         return (
           <option key={m.code} value={m.code}>
-            {m.name}{s ? ` (${s.total.toLocaleString()})` : ''}
+            {materialLabelForGroup(m.code, group)}{s ? ` (${s.total.toLocaleString()})` : ''}
           </option>
         );
       })}
@@ -915,6 +918,7 @@ const MaterialStockPanelComponent: React.FC<{
       if (!ppScope.isBranchInScope(r.branchId)) continue;
       if (r.deviceSerial && excludedSerials?.has(r.deviceSerial.toUpperCase())) continue;
       const dev = r.deviceSerial ? deviceMap.get(r.deviceSerial.toUpperCase()) : undefined;
+      if (dev && ((group === 'POS' && dev.type !== 'POS Terminal') || (group === 'SB' && dev.type !== 'Sound Box'))) continue;
       const normStatus = effectiveMaterialStatus(r, dev);
       seen.add(`${r.code}|${r.serial.toUpperCase()}`);
       if (statusFilter && normStatus !== statusFilter) continue;
@@ -955,7 +959,7 @@ const MaterialStockPanelComponent: React.FC<{
         (branchNameMap.get(r.branchId) || placeName(r.branchId, branches)).toLowerCase().includes(sLow)
       );
     });
-  }, [dbSerials, deviceDerivedItems, selectedCode, statusFilter, branchFilter, assignmentFilter, search, deviceMap, branches, branchNameMap, ppScope, excludedSerials]);
+  }, [dbSerials, deviceDerivedItems, selectedCode, statusFilter, branchFilter, assignmentFilter, search, deviceMap, branches, branchNameMap, ppScope, excludedSerials, group]);
 
   // Executive summary metrics per controlled material (Admin Stock, Branch Reserve, At Merchant)
   const materialSummaries = useMemo(() => {
@@ -1082,7 +1086,7 @@ const MaterialStockPanelComponent: React.FC<{
             branchId: bId,
             branchName: bName,
             code: c,
-            materialName: materialName(c),
+            materialName: materialLabelForGroup(c, group),
             onHand,
             deployed,
             inTransit,
@@ -1101,7 +1105,7 @@ const MaterialStockPanelComponent: React.FC<{
         r.branchId.toLowerCase().includes(sLow) ||
         r.materialName.toLowerCase().includes(sLow)
     );
-  }, [branches, selectedCode, codes, branchFilter, statusFilter, balances, deviceDerivedItems, search]);
+  }, [branches, selectedCode, codes, branchFilter, statusFilter, balances, deviceDerivedItems, search, group]);
 
   // Status counts across all loaded items
   const dynamicStatusCounts = useMemo(() => {
@@ -1232,7 +1236,7 @@ const MaterialStockPanelComponent: React.FC<{
   };
 
   const getMaterialBadge = (code: MaterialCode) => {
-    const name = materialName(code);
+    const name = materialLabelForGroup(code, group);
     const IconComp =
       code === 'BATTERY' ? Battery :
       code === 'STAND' ? Smartphone :
@@ -1363,7 +1367,7 @@ const MaterialStockPanelComponent: React.FC<{
               const count = summary?.total ?? combinedItems.filter((i) => i.code === c).length;
               return (
                 <option key={c} value={c}>
-                  {materialName(c)} ({count.toLocaleString()})
+                  {materialLabelForGroup(c, group)} ({count.toLocaleString()})
                 </option>
               );
             })}
