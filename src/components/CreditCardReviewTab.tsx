@@ -293,13 +293,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
     return { map, noReviewCount };
   }, [boardRows]);
 
-  const detailEntry = useMemo(() => {
-    if (detailEntryId === null) return null;
-    return (boardRows || []).find((r) => r.id === detailEntryId)
-      || (rows || []).find((r) => r.id === detailEntryId)
-      || null;
-  }, [detailEntryId, boardRows, rows]);
-
   const branchOptions = useMemo(
     () =>
       branches
@@ -684,94 +677,25 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                           {isOver ? `Drop to move to ${col.label}` : col.emptyText}
                         </div>
                       ) : (
-                        colItems.map((e) => {
-                          const supp = e.requestType === 'Add Supplementary Only';
-                          const cards = (supp ? 0 : e.cardStatus === 'Onboarded Successfully' ? 1 : 0) + e.supplementary.length;
-                          const isBeingDragged = draggingEntry?.id === e.id;
-                          return (
-                            <motion.div
-                              key={e.id}
-                              layout
-                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                            >
-                              <div
-                                draggable={isAdmin}
-                                onDragStart={(ev) => {
-                                  if (!isAdmin) return;
-                                  setDraggingEntry(e);
-                                  ev.dataTransfer.effectAllowed = 'move';
-                                  ev.dataTransfer.setData('text/plain', e.recordId);
-                                }}
-                                onDragEnd={() => {
-                                  setDraggingEntry(null);
-                                  setDragOverCol(null);
-                                }}
-                                onClick={() => setDetailEntryId(e.id)}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(ev) => {
-                                  if (ev.key === 'Enter' || ev.key === ' ') {
-                                    ev.preventDefault();
-                                    setDetailEntryId(e.id);
-                                  }
-                                }}
-                                title={isAdmin ? 'Drag to another column to update status · Click for full details' : 'Click for full details'}
-                                className={`group rounded-xl border bg-white p-3 transition-all select-none ${
-                                  isAdmin ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                                } ${
-                                  isBeingDragged
-                                    ? 'opacity-45 scale-[0.98] border-dashed border-[#002F4A]/50'
-                                    : 'border-slate-200/90 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
-                                }`}
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-1.5 min-w-0">
-                                    {isAdmin && (
-                                      <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 shrink-0 mt-0.5 transition-colors" aria-hidden />
-                                    )}
-                                    <div className="min-w-0">
-                                      <div className="text-[12.5px] font-bold text-slate-900 uppercase truncate leading-snug">
-                                        {e.fullName || '—'}
-                                      </div>
-                                      <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
-                                        {e.recordId}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <span className="text-[11.5px] font-bold font-figure tabular-nums text-[#002F4A] shrink-0">
-                                    {supp ? 'Supp.' : e.limitUsd ? usd(e.limitUsd) : '—'}
-                                  </span>
-                                </div>
-
-                                {e.reviewStatus === 'REJECTED' && e.reviewReason && (
-                                  <div className="mt-2 px-2 py-1 rounded-lg bg-rose-50/80 border border-rose-200/70 text-[10.5px] text-rose-700 truncate" title={e.reviewReason}>
-                                    {e.reviewReason}
-                                  </div>
-                                )}
-                                {col.id === 'WAITING_DOCS' && (
-                                  <div className="mt-2 px-2 py-1 rounded-lg bg-sky-50/80 border border-sky-200/70 text-[10.5px] text-sky-800 flex items-center justify-between gap-1.5">
-                                    <span className="truncate">Well received {fmt(e.docSince)}</span>
-                                    {e.docFollowups > 0 && <span className="font-semibold shrink-0">{e.docFollowups}×</span>}
-                                  </div>
-                                )}
-
-                                <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                                  <span className="truncate" title={`${e.staffName || e.staffId}${e.branchText ? ` · ${e.branchText}` : ''}`}>
-                                    {e.staffName || e.staffId || '—'}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 shrink-0 font-medium text-slate-600">
-                                    <CreditCard className="w-3 h-3 text-slate-400" aria-hidden />
-                                    {cards}
-                                  </span>
-                                </div>
-                                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                                  <span className="truncate">{e.branchText || (e.branchId ? `Branch ${e.branchId}` : '—')}</span>
-                                  <span className="tabular-nums shrink-0">{fmt(e.submittedAt).split(' ')[0]}</span>
-                                </div>
-                              </div>
-                            </motion.div>
-                          );
-                        })
+                        colItems.map((e) => (
+                          <CcBoardCard
+                            key={e.id}
+                            e={e}
+                            colId={col.id}
+                            expanded={detailEntryId === e.id}
+                            onToggle={() => setDetailEntryId((cur) => (cur === e.id ? null : e.id))}
+                            canReview={isAdmin}
+                            isDragging={draggingEntry?.id === e.id}
+                            onDragStartCard={() => setDraggingEntry(e)}
+                            onDragEndCard={() => {
+                              setDraggingEntry(null);
+                              setDragOverCol(null);
+                            }}
+                            onReviewed={onReviewed}
+                            onEdit={isAdmin ? () => setEditing(e) : undefined}
+                            toast={triggerToast}
+                          />
+                        ))
                       )}
                     </div>
                   </div>
@@ -859,16 +783,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
           target={pendingDrop.target}
           onClose={() => setPendingDrop(null)}
           onReviewed={onReviewed}
-          toast={triggerToast}
-        />
-      )}
-      {detailEntry && (
-        <CcDetailModal
-          e={detailEntry}
-          canReview={isAdmin}
-          onClose={() => setDetailEntryId(null)}
-          onReviewed={onReviewed}
-          onEdit={isAdmin ? () => { const target = detailEntry; setDetailEntryId(null); setEditing(target); } : undefined}
           toast={triggerToast}
         />
       )}
@@ -1422,14 +1336,31 @@ const CcDropConfirmModal: React.FC<{
   );
 };
 
-const CcDetailModal: React.FC<{
+const CcBoardCard = memo(function CcBoardCard({
+  e,
+  colId,
+  expanded,
+  onToggle,
+  canReview,
+  isDragging,
+  onDragStartCard,
+  onDragEndCard,
+  onReviewed,
+  onEdit,
+  toast,
+}: {
   e: CcEntry;
+  colId: BoardCol;
+  expanded: boolean;
+  onToggle: () => void;
   canReview: boolean;
-  onClose: () => void;
+  isDragging: boolean;
+  onDragStartCard: () => void;
+  onDragEndCard: () => void;
   onReviewed: (recordId: string, next: Partial<CcEntry>) => void;
   onEdit?: () => void;
   toast: (m: string) => void;
-}> = ({ e, canReview, onClose, onReviewed, onEdit, toast }) => {
+}) {
   const supp = e.requestType === 'Add Supplementary Only';
   const cards = (supp ? 0 : e.cardStatus === 'Onboarded Successfully' ? 1 : 0) + e.supplementary.length;
   const [busy, setBusy] = useState(false);
@@ -1456,99 +1387,235 @@ const CcDetailModal: React.FC<{
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Details for ${e.recordId}`}
-      onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}
-    >
-      <div className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-        <div className="px-5 py-4 bg-[#002F4A] text-white flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base font-bold uppercase truncate">{e.fullName || '—'}</h3>
-              <StatusChip s={e.reviewStatus} doc={e.docStatus} />
+    <motion.div layout transition={{ type: 'spring', stiffness: 420, damping: 32 }}>
+      <div
+        draggable={canReview && !expanded}
+        onDragStart={(ev) => {
+          if (!canReview || expanded) {
+            ev.preventDefault();
+            return;
+          }
+          onDragStartCard();
+          ev.dataTransfer.effectAllowed = 'move';
+          ev.dataTransfer.setData('text/plain', e.recordId);
+        }}
+        onDragEnd={onDragEndCard}
+        className={`group rounded-xl border bg-white transition-all ${
+          isDragging
+            ? 'opacity-45 scale-[0.98] border-dashed border-[#002F4A]/50'
+            : expanded
+              ? 'border-[#002F4A]/40 ring-2 ring-sky-100/80 shadow-sm'
+              : 'border-slate-200/90 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
+        }`}
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
+          onClick={onToggle}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              onToggle();
+            }
+          }}
+          title={canReview ? 'Drag to another column · Click to expand details' : 'Click to expand details'}
+          className={`p-3 select-none ${canReview && !expanded ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-1.5 min-w-0">
+              {canReview && (
+                <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 shrink-0 mt-0.5 transition-colors" aria-hidden />
+              )}
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-bold text-slate-900 uppercase truncate leading-snug">
+                  {e.fullName || '—'}
+                </div>
+                <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
+                  {e.recordId}
+                </div>
+              </div>
             </div>
-            <div className="text-xs text-slate-300 mt-0.5 font-mono">
-              {e.recordId} · {fmt(e.submittedAt)}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11.5px] font-bold font-figure tabular-nums text-[#002F4A]">
+                {supp ? 'Supp.' : e.limitUsd ? usd(e.limitUsd) : '—'}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${expanded ? 'rotate-180 text-[#002F4A]' : ''}`}
+                aria-hidden
+              />
             </div>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer" aria-label="Close">
-            <X className="w-4 h-4" />
-          </button>
+
+          {!expanded && e.reviewStatus === 'REJECTED' && e.reviewReason && (
+            <div className="mt-2 px-2 py-1 rounded-lg bg-rose-50/80 border border-rose-200/70 text-[10.5px] text-rose-700 truncate" title={e.reviewReason}>
+              {e.reviewReason}
+            </div>
+          )}
+          {!expanded && colId === 'WAITING_DOCS' && (
+            <div className="mt-2 px-2 py-1 rounded-lg bg-sky-50/80 border border-sky-200/70 text-[10.5px] text-sky-800 flex items-center justify-between gap-1.5">
+              <span className="truncate">Well received {fmt(e.docSince)}</span>
+              {e.docFollowups > 0 && <span className="font-semibold shrink-0">{e.docFollowups}×</span>}
+            </div>
+          )}
+
+          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span className="truncate" title={`${e.staffName || e.staffId}${e.branchText ? ` · ${e.branchText}` : ''}`}>
+              {e.staffName || e.staffId || '—'}
+            </span>
+            <span className="inline-flex items-center gap-1 shrink-0 font-medium text-slate-600">
+              <CreditCard className="w-3 h-3 text-slate-400" aria-hidden />
+              {cards}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span className="truncate">{e.branchText || (e.branchId ? `Branch ${e.branchId}` : '—')}</span>
+            <span className="tabular-nums shrink-0">{fmt(e.submittedAt)}</span>
+          </div>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-3">
-            <Field k="Record ID" v={<CopyableRecordId id={e.recordId} onCopied={(id) => toast(`Copied Record ID: ${id}`)} variant="badge" />} />
-            <Field k="Request type" v={e.requestType} />
-            <Field k="Staff" v={`${e.staffName || '—'}${e.staffId ? ` (${e.staffId})` : ''}`} />
-            <Field k="Branch" v={e.branchText ? `${e.branchText}${e.branchId ? ` · ${e.branchId}` : ''}` : e.branchId} />
-            {!supp && <Field k="Contact number" v={e.contact} mono />}
-            {!supp && <Field k="Status of marriage" v={e.marital} />}
-            <Field k={supp ? 'Primary account' : 'Settlement account'} v={e.primaryAcc} mono />
-            {e.midOrAcc && <Field k="MID or account" v={e.midOrAcc} mono />}
-            {!supp && <Field k="Limit offer" v={usd(e.limitUsd)} />}
-            {!supp && <Field k="Repayment" v={e.repayment} />}
-            {e.email && <Field k="Email" v={e.email} />}
-            <Field k="Cards" v={cards} />
-            <Field k="Photos" v={e.photoCount ? `${e.photoCount} (in Telegram group)` : 'None'} />
-          </div>
+        <AnimatePresence initial={false}>
+          {expanded && (
+            <motion.div
+              key="board-card-details"
+              variants={ACCORDION_EXPAND_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              onClick={(ev) => ev.stopPropagation()}
+              className="px-3 pb-3 pt-2.5 bg-slate-50/80 border-t border-slate-100 rounded-b-xl space-y-2.5 text-xs"
+            >
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                <div className="col-span-2">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Record ID</div>
+                  <div className="mt-0.5">
+                    <CopyableRecordId id={e.recordId} onCopied={(id) => toast(`Copied Record ID: ${id}`)} variant="badge" />
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Request Type</div>
+                  <div className="text-[11.5px] font-medium text-slate-800 break-words">{e.requestType || '—'}</div>
+                </div>
+                {!supp && (
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">Contact</div>
+                    <div className="text-[11.5px] font-mono text-slate-800 break-words">{e.contact || '—'}</div>
+                  </div>
+                )}
+                {!supp && (
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">Marriage</div>
+                    <div className="text-[11.5px] text-slate-800 break-words">{e.marital || '—'}</div>
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">{supp ? 'Primary Acc' : 'Settlement Acc'}</div>
+                  <div className="text-[11.5px] font-mono text-slate-800 break-all">{e.primaryAcc || '—'}</div>
+                </div>
+                {e.midOrAcc && (
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">MID / Acc</div>
+                    <div className="text-[11.5px] font-mono text-slate-800 break-all">{e.midOrAcc}</div>
+                  </div>
+                )}
+                {!supp && (
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">Repayment</div>
+                    <div className="text-[11.5px] text-slate-800 break-words">{e.repayment || '—'}</div>
+                  </div>
+                )}
+                {e.email && (
+                  <div className="col-span-2 min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400">Email</div>
+                    <div className="text-[11.5px] text-slate-800 break-all">{e.email}</div>
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Staff</div>
+                  <div className="text-[11.5px] text-slate-800 break-words">{e.staffName || '—'}{e.staffId ? ` (${e.staffId})` : ''}</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Photos</div>
+                  <div className="text-[11.5px] text-slate-800">{e.photoCount ? `${e.photoCount} in Telegram` : 'None'}</div>
+                </div>
+              </div>
 
-          {e.supplementary.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 overflow-hidden">
-              <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">Supplementary cards</div>
-              <table className="w-full text-[12px]">
-                <thead><tr className="text-left text-slate-500"><th className="px-3 py-1.5 font-medium">#</th><th className="px-3 py-1.5 font-medium">Full name</th><th className="px-3 py-1.5 font-medium">Account</th><th className="px-3 py-1.5 font-medium">Email</th></tr></thead>
-                <tbody>
-                  {e.supplementary.map((s, i) => (
-                    <tr key={i} className="border-t border-slate-100"><td className="px-3 py-1.5">{i + 1}</td><td className="px-3 py-1.5 uppercase">{s.full_name || '—'}</td><td className="px-3 py-1.5 font-mono">{s.account || '—'}</td><td className="px-3 py-1.5">{s.email || '—'}</td></tr>
+              {e.supplementary.length > 0 && (
+                <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Supplementary Cards ({e.supplementary.length})
+                  </div>
+                  {e.supplementary.map((s, idx) => (
+                    <div key={idx} className="pt-1 border-t border-slate-100 first:border-t-0 first:pt-0 text-[11px]">
+                      <div className="font-semibold text-slate-800 uppercase">{idx + 1}. {s.full_name || '—'}</div>
+                      <div className="text-slate-500 font-mono break-all">
+                        {s.account || '—'}{s.marital ? ` · ${s.marital}` : ''}
+                      </div>
+                      {s.email && <div className="text-slate-500 break-all">{s.email}</div>}
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </div>
+              )}
 
-          {e.remarks && (
-            <div className="text-[13px] text-slate-700">
-              <span className="text-[11px] uppercase tracking-wider text-slate-500 block">Remarks</span>
-              {e.remarks}
-            </div>
-          )}
+              {e.remarks && (
+                <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400">Remarks</div>
+                  <div className="text-[11.5px] text-slate-700 break-words mt-0.5">{e.remarks}</div>
+                </div>
+              )}
 
-          {e.reviewStatus !== 'PENDING' && e.reviewStatus !== 'NO_REVIEW' && (
-            <div className={`rounded-xl border px-3 py-2 text-[12.5px] ${e.reviewStatus === 'CONFIRMED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
-              <strong>{e.reviewStatus === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}</strong> by {e.reviewedBy || '—'} · {fmt(e.reviewedAt)}
-              {e.reviewReason && <> · Reason: {e.reviewReason}</>}{e.reviewNote && <> · Note: {e.reviewNote}</>}
-            </div>
-          )}
-        </div>
+              {e.reviewStatus !== 'PENDING' && e.reviewStatus !== 'NO_REVIEW' && (
+                <div className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${e.reviewStatus === 'CONFIRMED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+                  <strong>{e.reviewStatus === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}</strong> by {e.reviewedBy || '—'} · {fmt(e.reviewedAt)}
+                  {e.reviewReason && <div className="mt-0.5">Reason: {e.reviewReason}</div>}
+                  {e.reviewNote && <div className="mt-0.5">Note: {e.reviewNote}</div>}
+                </div>
+              )}
 
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {safeHref(e.telegramLink) && (
-              <a href={safeHref(e.telegramLink)} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden />Open group post
-              </a>
-            )}
-            {onEdit && (
-              <button type="button" onClick={onEdit} className="btn btn-secondary">
-                <PencilLine className="w-3.5 h-3.5" aria-hidden />Edit details
-              </button>
-            )}
-            {canReview && e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
-              <button type="button" disabled={busy || followSoon} onClick={sendFollowUp} className="btn btn-secondary"
-                title={followSoon ? 'A follow-up was sent less than 10 minutes ago' : 'Remind the staff member in the group'}>
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}Follow Up{e.docFollowups ? ` (${e.docFollowups})` : ''}
-              </button>
-            )}
-          </div>
-          <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
-            Close
-          </button>
-        </div>
+              {e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
+                <div className="rounded-lg border px-2.5 py-1.5 text-[11px] bg-sky-50 border-sky-200 text-sky-900">
+                  <strong>Well received</strong> {fmt(e.docSince)}
+                  {e.docFollowups > 0 && <> · followed up {e.docFollowups}×</>}
+                </div>
+              )}
+
+              <div className="pt-1.5 border-t border-slate-200/70 flex flex-wrap items-center gap-1.5">
+                {safeHref(e.telegramLink) && (
+                  <a
+                    href={safeHref(e.telegramLink)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                  >
+                    <ExternalLink className="w-3 h-3" aria-hidden />Group post
+                  </a>
+                )}
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <PencilLine className="w-3 h-3" aria-hidden />Edit
+                  </button>
+                )}
+                {canReview && e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
+                  <button
+                    type="button"
+                    disabled={busy || followSoon}
+                    onClick={sendFollowUp}
+                    title={followSoon ? 'A follow-up was sent less than 10 minutes ago' : 'Remind staff in group'}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-sky-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <BellRing className="w-3 h-3" />}
+                    Follow Up{e.docFollowups ? ` (${e.docFollowups})` : ''}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+    </motion.div>
   );
-};
+});
