@@ -5264,10 +5264,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-2.5">
-                          <span className="inline-flex items-center gap-1 min-w-0">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
                             <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0 -ml-1" aria-hidden />
-                            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border ${style.badge}`}>
-                              <Icon className="w-3.5 h-3.5" /> {item.cat}
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 truncate">
+                              <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: style.hex }} />
+                              <span className="truncate">{item.cat}</span>
                             </span>
                           </span>
                           <span className="font-figure text-xl font-bold text-slate-900 tabular-nums shrink-0">
