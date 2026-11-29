@@ -872,6 +872,13 @@ table thead th.col-no { width: 52px; text-align: center; }
   box-sizing: border-box !important;
 }
 
+.kpi-matrix-table th,
+.kpi-matrix-table td {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  box-shadow: none !important;
+}
+
 .kpi-matrix-table tbody td {
   box-sizing: border-box !important;
   border-bottom: 1px solid var(--color-slate-100, #f1f5f9);
