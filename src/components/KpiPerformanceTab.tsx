@@ -1168,8 +1168,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   // Active Team Leads (Staff Directory -> KPI role -> Team lead)
   const [teamLeadSet, setTeamLeadSet] = useState<Set<string>>(() => new Set());
   useEffect(() => {
-    let alive = true;
+    let alive = true, denied = false, timer = 0;
     const loadTls = async () => {
+      if (denied) return;
       try {
         const rows = await fetchTeamLeads();
         if (!alive) return;
@@ -1179,14 +1180,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           if (t.staffId) next.add(t.staffId.trim().toLowerCase());
           if (t.staffName) next.add(t.staffName.trim().toLowerCase());
         });
-        setTeamLeadSet(next);
+        setTeamLeadSet((prev) => (prev.size === next.size && [...next].every((x) => prev.has(x)) ? prev : next));   // same list: no re-render
       } catch {
-        // Non-admin or migration not applied yet: leave empty cleanly
+        // (29 Nov 2026) Branch users may not read the team leads: stop asking (was one failing call per live update)
+        denied = true;
       }
     };
     void loadTls();
-    const unsub = onPortalSync(['kpi', 'staff'], () => { void loadTls(); });
-    return () => { alive = false; unsub(); };
+    // (29 Nov 2026) live updates come in bursts: one reload 0.8 s after the last one
+    const unsub = onPortalSync(['kpi', 'staff'], () => { window.clearTimeout(timer); timer = window.setTimeout(() => { void loadTls(); }, 800); });
+    return () => { alive = false; window.clearTimeout(timer); unsub(); };
   }, []);
 
   const handleViewChange = useCallback((newView: KpiView) => {
