@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, MapPin, Columns3, List, GripVertical, X } from 'lucide-react';
+import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, ChevronLeft, ChevronRight, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, MapPin, Columns3, List, GripVertical, X } from 'lucide-react';
 import { Branch, UserRole } from '../types';
 import { Pager } from './Pager';
 import {
@@ -85,6 +85,7 @@ const loadCcViewMode = (): CcViewMode => {
   } catch { /* ignore */ }
   return 'board';
 };
+const BOARD_PAGE_SIZE = 10;
 const BOARD_COLS: {
   id: BoardCol;
   label: string;
@@ -147,6 +148,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const [pendingDrop, setPendingDrop] = useState<{ entry: CcEntry; target: Exclude<BoardCol, 'PENDING'> } | null>(null);
   const [detailEntryId, setDetailEntryId] = useState<number | null>(null);
   const [highlightCol, setHighlightCol] = useState<BoardCol | null>(null);
+  const [colPage, setColPage] = useState<Record<BoardCol, number>>({ PENDING: 1, WAITING_DOCS: 1, CONFIRMED: 1, REJECTED: 1 });
 
   const changeViewMode = useCallback((next: CcViewMode) => {
     setViewMode(next);
@@ -155,6 +157,9 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
 
   const range = useMemo(() => ccPeriodRange(period), [period]);
   const pg = usePager(total, [range.from, range.to, review, region, branchId, search]);
+  useEffect(() => {
+    setColPage({ PENDING: 1, WAITING_DOCS: 1, CONFIRMED: 1, REJECTED: 1 });
+  }, [range.from, range.to, region, branchId, search]);
 
   const cSeq = useRef(0);
   const loadCounts = useCallback(async (fresh = false) => {
@@ -601,6 +606,10 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
               {BOARD_COLS.map((col) => {
                 const colItems = boardColumnsData[col.id];
+                const totalPages = Math.max(1, Math.ceil(colItems.length / BOARD_PAGE_SIZE));
+                const safePage = Math.min(colPage[col.id] || 1, totalPages);
+                const startIdx = (safePage - 1) * BOARD_PAGE_SIZE;
+                const pageItems = colItems.slice(startIdx, startIdx + BOARD_PAGE_SIZE);
                 const dragFrom = draggingEntry ? ccBoardCol(draggingEntry) : null;
                 const acceptsDrop = isAdmin && canBoardDrop(dragFrom, col.id);
                 const isOver = dragOverCol === col.id && acceptsDrop;
@@ -670,7 +679,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                           {isOver ? `Drop to move to ${col.label}` : col.emptyText}
                         </div>
                       ) : (
-                        colItems.map((e) => (
+                        pageItems.map((e) => (
                           <CcBoardCard
                             key={e.id}
                             e={e}
@@ -691,6 +700,38 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                         ))
                       )}
                     </div>
+
+                    {/* Per-column pagination (10 cards per page) */}
+                    {totalPages > 1 && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+                        <span className="font-figure tabular-nums">
+                          {startIdx + 1}–{Math.min(startIdx + BOARD_PAGE_SIZE, colItems.length)} of {colItems.length}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setColPage((prev) => ({ ...prev, [col.id]: Math.max(1, safePage - 1) }))}
+                            aria-label={`Previous ${col.label} page`}
+                            className="btn-tactile p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="font-figure tabular-nums min-w-[36px] text-center font-semibold text-slate-700">
+                            {safePage} / {totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setColPage((prev) => ({ ...prev, [col.id]: Math.min(totalPages, safePage + 1) }))}
+                            aria-label={`Next ${col.label} page`}
+                            className="btn-tactile p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}
