@@ -3116,23 +3116,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         }`}
       >
         <div className="relative z-20 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 shadow-xs ${
-                isLight
-                  ? 'bg-gradient-to-br from-[#005bb5] to-[#0ea5e9] text-white'
-                  : 'bg-gradient-to-br from-sky-500 to-indigo-500 text-white'
-              }`}
-            >
-              <BarChart3 className="w-5 h-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h1 className={`text-xl sm:text-[22px] 2xl:text-[24px] sm:whitespace-nowrap font-extrabold tracking-[-0.025em] leading-tight ${isLight ? 'text-slate-900' : 'text-white'}`}>
-                {branchScopedId
-                  ? `Branch Code ${branchScopedId} Operations Overview`
-                  : 'Executive Operations Overview'}
-              </h1>
-            </div>
+          <div className="min-w-0 pl-0.5">
+            <h1 className={`text-[21px] sm:text-[22px] sm:whitespace-nowrap font-bold tracking-[-0.03em] leading-tight ${isLight ? 'text-[#0b1f33]' : 'text-white'}`}>
+              {branchScopedId
+                ? `Branch Code ${branchScopedId} Operations Overview`
+                : 'Executive Operations Overview'}
+            </h1>
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap xl:justify-end items-center gap-1.5 shrink-0">
