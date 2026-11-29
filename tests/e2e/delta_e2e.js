@@ -5,7 +5,8 @@ const { chromium, B, state, api, sleep, N_DEV } = require('./lib/standin.js');
 const PORT = process.env.DIST_PORT || '8500';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const devCalls = () => state.calls.filter((c) => /\/rest\/v1\/devices/.test(c) && /^(GET|HEAD) /.test(c));
-const fullPages = () => devCalls().filter((c) => /offset=\d+/.test(c) && !/updated_at=gte/.test(c));
+// (29 Nov 2026) the Push Configuring list (stage=CONFIGURING, a few units in production) is not the whole stock
+const fullPages = () => devCalls().filter((c) => /offset=\d+/.test(c) && !/updated_at=gte/.test(c) && !/stage=eq\.CONFIGURING/.test(c));
 const deltaCalls = () => devCalls().filter((c) => /updated_at=gte/.test(c));
 const bytes = { n: 0 }; let measuring = true; const fresh = new WeakSet();
 
@@ -15,8 +16,11 @@ const bytes = { n: 0 }; let measuring = true; const fresh = new WeakSet();
   await ctx.route(B + '/**', async (route) => { const r = route.request(); if (/\/rest\/v1\/devices/.test(r.url()) && r.method() === 'GET') { /* counted below */ } return api(route); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   p.on('request', (rq) => { if (measuring) fresh.add(rq); });
-  p.on('response', async (res) => { try { if (/\/rest\/v1\/devices/.test(res.url()) && fresh.has(res.request())) { const buf = await res.body(); bytes.n += buf.length; } } catch (e) { /* ignore */ } });
-  const showsCount = (n) => p.waitForFunction((x) => document.body.innerText.includes(x.toLocaleString('en-US')) || document.body.innerText.includes(String(x)), n, { timeout: 30000 }).then(() => true).catch(() => false);
+  p.on('response', async (res) => { try { if (/\/rest\/v1\/devices/.test(res.url()) && !/stage=eq\.CONFIGURING/.test(res.url()) && fresh.has(res.request())) { const buf = await res.body(); bytes.n += buf.length; } } catch (e) { /* ignore */ } });
+  // (29 Nov 2026) the Dashboard counts the Phnom Penh Staff Directory scope only (no grand total since 28 Nov): the whole
+  // stock = the copy kept in the browser holds exactly n units (written 1.5 s after the last change), and the Dashboard has drawn
+  const showsCount = async (n) => (await p.waitForFunction((n) => new Promise((res) => { const r = indexedDB.open('pos_sb_stock_inventory_db'); r.onsuccess = () => { try { const c = r.result.transaction(['devices'], 'readonly').objectStore('devices').count(); c.onsuccess = () => res(c.result === n); c.onerror = () => res(false); } catch (e) { res(false); } }; r.onerror = () => res(false); }), n, { timeout: 60000, polling: 500 }).then(() => true).catch(() => false))
+    && (await p.waitForFunction(() => /in stock|Stock Inventory/.test(document.body.innerText), null, { timeout: 10000 }).then(() => true).catch(() => false));
 
   // 1. first visit: full load
   await p.goto(`http://127.0.0.1:${PORT}/index.html`); await sleep(1200);
@@ -43,9 +47,10 @@ const bytes = { n: 0 }; let measuring = true; const fresh = new WeakSet();
 
   // 3. another person changes one unit and adds one; a reload must show both
   const nowIso = new Date().toISOString().replace('Z', '000+00:00');
-  const d5 = state.devices.find((x) => x.serial === 'WP100005');
+  // (29 Nov 2026) Stock Inventory > POS Terminal shows the Staff Directory scope: an HQ stock POS unit (no staff) is always in it
+  const d5 = state.devices.find((x) => x.stage === 'HQ_STOCK' && x.type === 'POS Terminal');
   Object.assign(d5, { merchant_name: 'Changed By Someone Else', row_version: (d5.row_version || 1) + 1, updated_at: nowIso });
-  state.devices.push(Object.assign({}, state.devices[0], { serial: 'WPNEW0001', row_version: 1, updated_at: nowIso, stage: 'HQ_STOCK', branch_id: '100', mid: null, tid: null, merchant_name: null }));
+  state.devices.push(Object.assign({}, state.devices[0], { type: 'POS Terminal', serial: 'WPNEW0001', row_version: 1, updated_at: nowIso, stage: 'HQ_STOCK', branch_id: '100', mid: null, tid: null, merchant_name: null }));
   state.calls.length = 0; bytes.n = 0;
   await p.reload();
   ok(await showsCount(N_DEV + 1), 'after a reload the new unit is counted: ' + (N_DEV + 1));
@@ -55,7 +60,7 @@ const bytes = { n: 0 }; let measuring = true; const fresh = new WeakSet();
   const box = p.locator('input[placeholder^="Search Serial SN"]');
   await box.fill('WPNEW0001'); await sleep(900);
   ok(/WPNEW0001/.test(await p.textContent('body')), 'the unit added by someone else is found by search');
-  await box.fill('WP100005'); await sleep(900);
+  await box.fill(d5.serial); await sleep(900);
   ok(/Changed By Someone Else/.test(await p.textContent('body')), 'the unit changed by someone else shows the new merchant name');
 
   // 4. a unit is deleted on the server while this browser was closed: the count no longer matches -> full read, exact stock

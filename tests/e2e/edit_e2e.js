@@ -83,7 +83,7 @@ const field = (p, label) => dialog(p).locator('label').filter({ has: p.locator(`
   let { ctx, p, errs } = await signIn(b, '7777', 'Admin123');
   // ---- POS Terminal: pending record
   await openPage(p, 'POS Terminal');
-  await p.locator('main').getByText(/^All \(\d/).first().click(); await sleep(800);   // every status
+  await p.locator('main button').filter({ hasText: /^\s*All\s*\(?[\d,]+\)?\s*$/ }).first().click(); await sleep(800);   // every status
   await p.getByPlaceholder(/Search/).first().fill('POS-EDIT-0001'); await sleep(1200);
   await p.locator('main button[aria-expanded]').filter({ hasText: posDev.serial }).first().click(); await sleep(700);   // (the serial opens the record)
   ok(await p.getByTestId('edit-record').first().isVisible(), 'POS Terminal: Edit details in the open record (Admin)');

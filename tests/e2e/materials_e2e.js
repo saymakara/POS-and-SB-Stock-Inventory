@@ -13,6 +13,8 @@ USERS['33105@staff.pos-sb-inventory.internal'] = { id: 'u-b105', pw: 'Branch123'
 const month = (() => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: '2-digit' }).formatToParts(new Date()); return p.find((x) => x.type === 'year').value + '-' + p.find((x) => x.type === 'month').value; })();
 const now = new Date().toISOString();
 const merchantDev = state.devices.find((d) => d.stage === 'COMPLETE' && d.type === 'POS Terminal');
+// (29 Nov 2026) the stock follows the Phnom Penh Staff Directory: the merchant unit was installed by a staff member of it
+merchantDev.custom_fields = Object.assign({}, merchantDev.custom_fields, { installedByStaff: 'STAFF Number5' });
 const M = {
   balances: [
     { material_code: 'POS_ADAPTOR', branch_id: '100', on_hand: 500, in_transit: 0, at_merchant: 0 }, { material_code: 'POS_ADAPTOR', branch_id: '105', on_hand: 12, in_transit: 2, at_merchant: 0 },
@@ -93,6 +95,15 @@ async function signIn(b, emp, pw, viewport) {
 const stockGroup = (p) => p.locator('aside').first().getByRole('group', { name: 'Stock Inventory sections' });
 const last = (fn) => rpcCalls.filter((c) => c.fn === fn).slice(-1)[0];
 
+
+// (29 Nov 2026) since the 15 Nov redesign the Units view switches to material stock by tapping a material card (the
+// "Filter Stock Type or Material" list is no longer shown); the material view then has its own "All Material Types"
+const openAllMaterials = async (pg) => {
+  const card = pg.locator('main button').filter({ hasText: /AC Adaptor|Battery|Charging Dock|Stand/ }).filter({ hasText: /Controlled/ }).first();
+  if (await card.count()) { await card.click(); await sleep(900); }
+  const cat = pg.locator('[aria-label="Select Material Category"]');
+  if (await cat.count()) { await cat.selectOption('ALL'); await sleep(900); }
+};
 (async () => {
   const b = await chromium.launch();
   // ===================== Admin HQ =====================
@@ -113,7 +124,7 @@ const last = (fn) => rpcCalls.filter((c) => c.fn === fn).slice(-1)[0];
   ok(await p.locator('option', { hasText: 'All Hardware Types' }).count() === 0, 'Units: the hardware type list is hidden (POS only)');
   ok(await p.getByRole('tab', { name: 'Material' }).count() === 0, 'Material tab is removed (unified inside Units)');
   ok(/1 Open Lost Material/.test(await p.textContent('main')), 'Unified Units view surfaces 1 open lost material alert');
-  await p.locator('[aria-label="Filter Stock Type or Material"]').selectOption('ALL'); await sleep(1500);
+  await openAllMaterials(p);
   ok((await p.locator('section[aria-label="Material totals"]').count()) === 0, 'Redundant material totals KPI cards are removed');
   ok(await p.locator('[aria-label="Select Material Category"]').isVisible(), 'Material Category filter is visible');
   ok((await p.locator('section[aria-label="Stock per location"]').count()) === 0, 'Stock per location matrix table is removed from POS');
@@ -135,8 +146,7 @@ const last = (fn) => rpcCalls.filter((c) => c.fn === fn).slice(-1)[0];
   ok(si && si.p.code === 'POS_ADAPTOR' && si.p.qty === 50 && si.p.branch_id === '100', 'Stock In → admin_material_stock_in ' + JSON.stringify(si && si.p));
 
   await g.getByRole('button', { name: /^Sound Box/ }).click(); await sleep(1200);
-  const sbScope = p.locator('[aria-label="Filter Stock Type or Material"]');
-  if (await sbScope.isVisible()) { await sbScope.selectOption('ALL'); await sleep(1200); }
+  await openAllMaterials(p);
   const sbt = await p.locator('[aria-label="Select Material Category"]').textContent();
   ok(/Sound Box AC Adaptor/.test(sbt) && !/Charging Dock/.test(sbt), 'Sound Box material: only the Sound Box adaptor');
   ok((await p.locator('section[aria-label="Stock per location"]').count()) === 0, 'Stock per location matrix table is removed from Sound Box');
@@ -199,7 +209,7 @@ const last = (fn) => rpcCalls.filter((c) => c.fn === fn).slice(-1)[0];
   const s2 = await signIn(b, '33105', 'Branch123');
   const q = s2.p; const g2 = stockGroup(q);
   await g2.getByRole('button', { name: /^POS Terminal/ }).click(); await sleep(1200);
-  await q.locator('[aria-label="Filter Stock Type or Material"]').selectOption('ALL'); await sleep(1200);
+  await openAllMaterials(q);
   const t2 = await q.locator('section[aria-label="POS Materials Inventory Table"]').textContent();
   ok(!/Head Office/.test(t2) && /105/.test(t2), 'branch staff see only their own branch');
   ok((await q.locator('section[aria-label="Stock per location"]').count()) === 0, 'Stock per location matrix table is removed for branch');

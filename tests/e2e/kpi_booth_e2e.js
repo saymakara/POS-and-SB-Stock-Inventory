@@ -63,17 +63,17 @@ const route = async (r) => {
   ok(/30/.test(rowText), 'Booth staff (49.2 own points) total stays 30', rowText);
   ok(!/−|-\d/.test(rowText) && (rowText.match(/(^|\n)30(\n|$)/g) || []).length >= 2, 'Booth staff: Booth Event column shows the real booth points 30 (no minus); KHQR at the booth counted there', rowText);
   // (27 Nov 2026) staff table: names, branches and Status labels are not cut off
-  const cut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(150px"]')).flatMap((row) => Array.from(row.querySelectorAll('span'))).filter((el) => el.children.length === 0 && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden').map((el) => el.innerText).slice(0, 5));
+  const cut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(1"]')).flatMap((row) => Array.from(row.querySelectorAll('span'))).filter((el) => el.children.length === 0 && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden').map((el) => el.innerText).slice(0, 5));
   ok(cut.length === 0, 'no text cut off in the KPI tables', cut);
   ok(!/Code \d/.test(await p.textContent('main')), 'branch code shown as a number only (no word "Code")');
-  const over = await p.evaluate(() => { const r = document.querySelector('main [class*="24px_minmax(150px"]'); if (!r) return 'no row'; const sc = r.closest('.overflow-x-auto'); return sc ? sc.scrollWidth - sc.clientWidth : 'no scroller'; });
+  const over = await p.evaluate(() => { const r = document.querySelector('main [class*="24px_minmax(1"]'); if (!r) return 'no row'; const sc = r.closest('.overflow-x-auto'); return sc ? sc.scrollWidth - sc.clientWidth : 'no scroller'; });
   ok(over === 0, `the staff table fits the page width (${process.env.VW || 1600} px), Status column fully visible`, over);
-  const hdrCut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(150px"].glass-table-thead button span')).filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.innerText));
+  const hdrCut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(1"].glass-table-thead button span')).filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.innerText));
   ok(hdrCut.length === 0, 'staff table headings fully visible', hdrCut);
   const brTab = p.locator('main button', { hasText: 'KPI by Branch' }).first();
   if (await brTab.count()) {
     await brTab.click(); await sleep(1000);
-    const overB = await p.evaluate(() => { const r = document.querySelector('main [class*="24px_minmax(150px"][class*="minmax(40px"]'); if (!r) return 'no row'; const sc = r.closest('.overflow-x-auto'); return sc ? sc.scrollWidth - sc.clientWidth : 'no scroller'; });
+    const overB = await p.evaluate(() => { const r = document.querySelector('main [class*="24px_minmax(1"][class*="minmax(40px"]'); if (!r) return 'no row'; const sc = r.closest('.overflow-x-auto'); return sc ? sc.scrollWidth - sc.clientWidth : 'no scroller'; });
     ok(overB === 0, `the branch table fits the page width (${process.env.VW || 1600} px)`, overB);
     if (process.env.SHOT3) await p.screenshot({ path: process.env.SHOT3 });
     await p.locator('main button', { hasText: 'KPI by Staff' }).first().click(); await sleep(800);
@@ -85,7 +85,9 @@ const route = async (r) => {
   if (await sel.count()) {
     await sel.selectOption('Booth Event'); await sleep(1200);
     const t = await p.textContent('main');
-    ok(/STAFF Number10\b/.test(t) && !/STAFF Number14\b/.test(t.split('Booth Event').slice(1).join('')) , 'Booth Event filter: booth staff only (the standby staff member is not listed)');
+    // (29 Nov 2026) the staff table rows only (the Top 10 board above is the overall ranking, not filtered by category)
+    const rowsTxt = await p.locator('main [class*="grid-cols-[24px_minmax("]').evaluateAll((els) => els.map((e) => e.innerText).join(' | '));
+    ok(/STAFF Number10\b/.test(rowsTxt) && !/STAFF Number14\b/.test(rowsTxt), 'Booth Event filter: booth staff only (the standby staff member is not listed)', rowsTxt.slice(0, 300));
     if (process.env.SHOT2) await p.screenshot({ path: process.env.SHOT2, fullPage: false });
   }
   // (27 Nov 2026) Staff Daily view follows the By Points / Task Count switch

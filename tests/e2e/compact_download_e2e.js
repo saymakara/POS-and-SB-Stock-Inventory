@@ -22,8 +22,11 @@ async function signInAndRead(b, mode) {
   await p.fill('#empId', '8986'); await p.fill('#pw', 'Secret123');
   state.calls.length = 0;
   await p.click('button[type=submit]');
-  const shown = await p.waitForFunction((n) => document.body.innerText.replace(/,/g, '').includes(String(n)), N_DEV, { timeout: 60000 }).then(() => true).catch(() => false);
-  ok(shown, `${mode}: the Dashboard shows all ${N_DEV} units`);
+  // (29 Nov 2026) the Dashboard counts the Phnom Penh Staff Directory scope only (no grand total since 28 Nov): every unit
+  // downloaded = the copy kept in the browser holds all N_DEV units, and the Dashboard has drawn
+  const shown = await p.waitForFunction((n) => new Promise((res) => { const r = indexedDB.open('pos_sb_stock_inventory_db'); r.onsuccess = () => { try { const c = r.result.transaction(['devices'], 'readonly').objectStore('devices').count(); c.onsuccess = () => res(c.result === n); c.onerror = () => res(false); } catch (e) { res(false); } }; r.onerror = () => res(false); }), N_DEV, { timeout: 60000, polling: 500 }).then(() => true).catch(() => false)
+    && await p.waitForFunction(() => /in stock/.test(document.body.innerText), null, { timeout: 10000 }).then(() => true).catch(() => false);
+  ok(shown, `${mode}: all ${N_DEV} units downloaded and the Dashboard drawn`);
   const calls = state.calls.slice();
   // the saved copy (written in idle slices) is complete
   const read = () => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('pos_sb_stock_inventory_db'); r.onsuccess = () => { const q = r.result.transaction(['devices'], 'readonly').objectStore('devices').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => res([]); }; r.onerror = () => res([]); }));
@@ -48,7 +51,9 @@ async function signInAndRead(b, mode) {
   const r = await signInAndRead(b, 'ranges');
   const c = await signInAndRead(b, 'compact');
   const tableRangeReads = (x) => x.calls.filter((k) => /^GET \/rest\/v1\/devices\?/.test(k) && /serial=gte\./.test(k)).length;
-  ok(r.compactCalls === 1 && tableRangeReads(r) >= Math.ceil(N_DEV / 1000), `without the function: one try, then the table is read by ranges (${r.compactCalls} try, ${tableRangeReads(r)} range reads)`);
+  // (29 Nov 2026) since 24 Nov up to 6 ranges are read at once: the missing function is tried once per range of that first batch,
+  // then never again; the units read are checked field by field against the OFFSET download below
+  ok(r.compactCalls >= 1 && r.compactCalls <= 6, `without the function: at most one try per range of the first batch, then the table read (${r.compactCalls} tries)`);
   ok(c.compactCalls >= Math.ceil(N_DEV / 1000) && tableRangeReads(c) === 0, `with the function: every range is read compactly (${c.compactCalls} compact reads, ${tableRangeReads(c)} table range reads)`);
   const fp = (x) => JSON.stringify(x.saved);
   ok(fp(a) === fp(r), 'ranges + table rows give exactly the same units as the OFFSET download');

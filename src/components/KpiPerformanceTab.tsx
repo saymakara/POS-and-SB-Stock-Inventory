@@ -5340,13 +5340,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
                       {/* Second Row: Category Pills + Search Filter */}
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-slate-200/60">
-                        {/* Segmented Category Filter Tabs */}
-                        <div
-                          role="tablist"
-                          aria-label="Filter tasks by category"
-                          className={`${CAPSULE_TRACK_CLS} flex-wrap`}
-                        >
-                          {([
+                        {/* Segmented Category Filter Tabs (29 Nov 2026: own component, the tapped tab lights up at once) */}
+                        <SubCatCategoryTabs
+                          value={categoryFilter}
+                          onChange={handleCategoryChange}
+                          items={([
                             { id: 'ALL' as const, label: 'All', catStyle: null, count: subCategoryBreakdown.length },
                             ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event'] as KpiViewCategory[]).map((cat) => ({
                               id: cat,
@@ -5356,44 +5354,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 ? subCategoryBreakdown.filter((sc) => sc.category === cat && (sc.points > 0 || sc.count > 0)).length
                                 : subCategoryBreakdown.filter((sc) => sc.category === cat).length,
                             })),
-                          ]).map(({ id, label, catStyle, count }) => {
-                            const active = categoryFilter === id;
-                            return (
-                              <button
-                                key={id}
-                                type="button"
-                                role="tab"
-                                aria-selected={active}
-                                onClick={() => handleCategoryChange(active && id !== 'ALL' ? 'ALL' : id)}
-                                className={`relative px-3 py-1.5 rounded-full text-xs transition-colors cursor-pointer select-none outline-none inline-flex items-center gap-1.5 ${
-                                  active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                                }`}
-                              >
-                                {active && (
-                                  <PillMotion
-                                    layoutId={SHARED_LAYOUT_IDS.KPI_SUBCAT_CATEGORY_PILL}
-                                    aria-hidden
-                                    transition={SPRING_TAB_PILL}
-                                    className={CAPSULE_PILL_CLS}
-                                  />
-                                )}
-                                <span
-                                  className={`w-2 h-2 rounded-full relative z-10 shrink-0 transition-colors ${
-                                    catStyle ? catStyle.dot : 'bg-[#004e75]'
-                                  }`}
-                                />
-                                <span className="relative z-10">{label}</span>
-                                <span
-                                  className={`relative z-10 text-[10.5px] px-1.5 py-0.2 rounded-full font-mono transition-colors ${
-                                    active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS
-                                  }`}
-                                >
-                                  {count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                          ])}
+                        />
 
                         {/* Search Input */}
                         <div className="relative w-full sm:w-72 md:w-80 lg:w-96 shrink-0">
@@ -8483,6 +8445,53 @@ const SortableHeader: React.FC<{
     </button>
   );
 };
+
+/**
+ * (29 Nov 2026) KPI Performance -> Sub-Category breakdown category tabs. The tapped tab shows as selected at once (its own
+ * small state); the page's category filter follows in a transition, so on a slow computer the highlight no longer waits for
+ * every KPI table to redraw (~200 ms at 4x slower CPU before).
+ */
+type SubCatTabItem = { id: 'ALL' | KpiViewCategory; label: string; catStyle: { dot: string } | null; count: number };
+const SubCatCategoryTabs = React.memo(function SubCatCategoryTabs({ value, onChange, items }: {
+  value: 'ALL' | KpiViewCategory;
+  onChange: (next: 'ALL' | KpiViewCategory) => void;
+  items: SubCatTabItem[];
+}) {
+  const [shown, setShown] = useState(value);
+  useEffect(() => { setShown(value); }, [value]);
+  return (
+    <div role="tablist" aria-label="Filter tasks by category" className={`${CAPSULE_TRACK_CLS} flex-wrap`}>
+      {items.map(({ id, label, catStyle, count }) => {
+        const active = shown === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => {
+              const next = active && id !== 'ALL' ? 'ALL' : id;
+              setShown(next);
+              onChange(next);
+            }}
+            className={`relative px-3 py-1.5 rounded-full text-xs transition-colors cursor-pointer select-none outline-none inline-flex items-center gap-1.5 ${
+              active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+            }`}
+          >
+            {active && (
+              <PillMotion layoutId={SHARED_LAYOUT_IDS.KPI_SUBCAT_CATEGORY_PILL} aria-hidden transition={SPRING_TAB_PILL} className={CAPSULE_PILL_CLS} />
+            )}
+            <span className={`w-2 h-2 rounded-full relative z-10 shrink-0 transition-colors ${catStyle ? catStyle.dot : 'bg-[#004e75]'}`} />
+            <span className="relative z-10">{label}</span>
+            <span className={`relative z-10 text-[10.5px] px-1.5 py-0.2 rounded-full font-mono transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
+              {count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+});
 
 const TargetBar: React.FC<{
   pct: number;

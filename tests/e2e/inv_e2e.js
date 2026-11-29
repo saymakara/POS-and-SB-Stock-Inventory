@@ -7,7 +7,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = (sub) => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, aud: 'authenticated' }) + '.sig';
 const USERS = { '8986@staff.pos-sb-inventory.internal': { id: 'u-sa', pw: 'Secret123', profile: { user_id: 'u-sa', emp_id: '8986', name: 'SAY Chanmakara', role: 'SUPER_ADMIN', branch_id: '100', position: null, active: true, must_change_password: false } },
   '25490@staff.pos-sb-inventory.internal': { id: 'u-br', pw: 'First123', profile: { user_id: 'u-br', emp_id: '25490', name: 'SEOUN Chettra', role: 'BRANCH', branch_id: '105', position: null, active: true, must_change_password: true } } };
-const dev = (serial, stage, branch, extra) => Object.assign({ serial, type: 'POS Terminal', model: 'Q2', stage, branch_id: branch, branch_name: 'Branch ' + branch, stock_in_date: '2026-10-01', history: [], custom_fields: {}, archived: false, redeploy_count: 0 }, extra || {});
+const dev = (serial, stage, branch, extra) => Object.assign({ serial, type: 'POS Terminal', model: 'Q2', stage, branch_id: branch, branch_name: 'Branch ' + branch, stock_in_date: '2026-10-01', history: [], custom_fields: {}, archived: false, redeploy_count: 0, updated_at: '2026-10-20T08:00:00.000000+00:00' }, extra || {});   // (29 Nov 2026) the server always writes updated_at (the reload-only-what-changed start point)
 const state = { devices: [dev('WP0001', 'BRANCH_RESERVE', '105', { row_version: 3, custom_fields: { latitude: 11.55, longitude: 104.92, installedByStaff: 'Sok Dara' } }), dev('WP0002', 'COMPLETE', '105', { mid: '200100000000001', tid: '00000001', merchant_name: 'Lucky Mart', row_version: 1 }),
     dev('WP0100', 'HQ_STOCK', '100', { battery_serial: 'BAT100', row_version: 1, stock_in_date: '2026-09-01' })],
   reqs: [{ req_id: 'REQ-20261022-ABC123', date: '2026-10-22 09:00', branch_id: '105', branch_name: 'Toul Kork Branch', staff: 'SEOUN Chettra (25490)', pos_qty: 1, sb_qty: 0, reason: 'New merchants', status: 'PENDING_ADMIN', arranged_devices: [], type: 'STOCK_REQUEST', return_serials: [] },
@@ -57,7 +57,9 @@ async function api(route) {
     const f = url.searchParams.get('user_id');
     if (one) return json(200, p);
     if (f) return json(200, Object.values(USERS).map(x => x.profile).filter(x => 'eq.' + x.user_id === f));
-    return json(200, me && me.profile.role !== 'BRANCH' ? Object.values(USERS).map(x => x.profile) : [p]);
+    // (29 Nov 2026) the stock follows the Staff Directory: Sok Dara (who installed WP0001) is a staff member of it
+    const sok = { user_id: 'u-sok', emp_id: 'STF001', name: 'Sok Dara', role: 'BRANCH', branch_id: '105', position: null, active: true, must_change_password: false };
+    return json(200, me && me.profile.role !== 'BRANCH' ? Object.values(USERS).map(x => x.profile).concat([sok]) : [p]);
   }
   if (path === '/rest/v1/branches') { if (method !== 'GET') { state.branchSaves = (state.branchSaves || []).concat([body]); return json(201, []); } return json(200, [{ id: '100', code: '100', name: 'Head Office', region: 'Phnom Penh' }, { id: '105', code: '105', name: 'Toul Kork Branch', region: 'Phnom Penh' }, { id: '401', code: '401', name: 'Siem Reap Branch', region: 'Siem Reap' }]); }
   if (path === '/rest/v1/devices') {
@@ -149,7 +151,7 @@ async function api(route) {
   await p.locator('button[aria-label^="Unselect serial"]').first().click(); await sleep(200);
   await p.locator('button[aria-label^="Unselect serial"]').first().click(); await sleep(200);
   const bodyTxt = async () => p.textContent('body');
-  ok(/Sok Dara/.test(await bodyTxt()) && /Terminated & Returned/.test(await bodyTxt()), 'Stock Inventory: installer name above the branch code; Terminated & Returned summary card is back');
+  ok(/Sok Dara/.test(await bodyTxt()), 'Stock Inventory: installer name above the branch code');   // (the Terminated & Returned card was removed on 3 Nov 2026)
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/inventory.png' });
   const stageOpts = await p.locator('select option').allTextContents();
   ok(!stageOpts.some((t) => /Terminated & Returned/.test(t)), 'Terminated & Returned is not a Stock Inventory status/filter');
@@ -223,7 +225,7 @@ async function api(route) {
   // review queue
   await p.click('text=Merchant App Review'); await sleep(1500);
   const txt = await p.textContent('body');
-  ok(/Merchant App Review/.test(txt) && /WP0001/.test(txt) && /WP0002/.test(txt) && /Waiting \(3\)/.test(txt), 'Merchant App Review lists the 3 waiting records (one row per MID)');
+  ok(/Merchant App Review/.test(txt) && /WP0001/.test(txt) && /WP0002/.test(txt) && /Waiting\s*\(?3\)?/.test(txt), 'Merchant App Review lists the 3 waiting records (one row per MID)');
   const card = (sn) => p.locator('div.border-b', { hasText: sn }).last();
   // (28 Oct 2026) the device type is chosen in the menu: Merchant App Review → POS Terminal / Sound Box / KHQR
   ok((/Merchant App Review\s*·\s*POS Terminal/.test(txt) || /POS Terminal/.test(txt)) && await p.locator('aside').first().getByRole('group', { name: 'Merchant App Review sections' }).getByRole('button', { name: /^Sound Box/ }).isVisible() && await p.locator('aside').first().getByRole('button', { name: /^KHQR/ }).isVisible(), 'sub-menus: POS Terminal / Sound Box / KHQR');
@@ -233,7 +235,7 @@ async function api(route) {
   ok(/Device 1 of 2/.test(await card('WP0001').first().textContent()) && /Device 2 of 2/.test(await card('WP0003').first().textContent()) && /200123456789099/.test(await card('WP0003').first().textContent()), 'two devices of one entry are two rows, each with its own MID');
   ok(/Scanned/.test(await card('WP0001').first().textContent()), 'Phone App Review shows Scanned for a serial the phone scanned');
   await card('WP0001').locator('button[aria-expanded]').first().click(); await sleep(400);
-  ok(/Serial: Scanned · MID: Typed by hand/.test(await card('WP0001').textContent()), 'details say how the serial and the MID were entered');
+  ok(/Serial:\s*Scanned[\s\S]{0,40}MID:\s*Typed by hand/.test(await card('WP0001').textContent()), 'details say how the serial and the MID were entered');
   await card('WP0001').locator('button[aria-expanded]').first().click(); await sleep(300);
   ok(/21 Oct 2026|Oct 2026/.test(await card('WP0001').first().textContent()), 'Phone App Review shows the Date Sent in its own column');
   await card('WP0001').locator('button[aria-expanded]').first().click(); await sleep(500);
@@ -241,7 +243,8 @@ async function api(route) {
   await card('WP0002').getByRole('button', { name: 'Manage', exact: true }).click(); await sleep(400);
   await card('WP0002').getByRole('button', { name: 'Approve', exact: true }).click(); await sleep(600);
   ok(/checked the warnings/.test(await p.textContent('body')), 'a record with warnings: approval needs the "I checked the warnings" box');
-  const devGets = () => state.calls.filter(c => c.startsWith('GET /rest/v1/devices')).length; const before = devGets();
+  // (29 Nov 2026) a whole-stock read = a page of the full serial-ordered list (the changed-units read and the Push Configuring list are small)
+  const devGets = () => state.calls.filter(c => c.startsWith('GET /rest/v1/devices') && /order=serial/.test(c) && !/updated_at=gte/.test(c)).length; const before = devGets();
   await card('WP0002').getByLabel('I checked the warnings').check(); await card('WP0002').getByRole('button', { name: 'Approve', exact: true }).click(); await sleep(1500);
   ok(devGets() === before, 'approval does not reload the whole stock (fewer server requests)');
   ok(/Approved · WP0002/.test(await p.textContent('[role=status]')), 'approval message shown');

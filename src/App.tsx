@@ -2021,16 +2021,20 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   const { ppScopedDevices, excludedDeviceSerials } = useMemo(() => {
     const allowed: Device[] = [];
     const excluded = new Set<string>();
+    // (29 Nov 2026) Branch logins cannot read the Staff Directory (Admin HQ only), so their "directory" was the staff list
+    // built into the app: units installed by newer staff were hidden from their own branch's stock. They keep the Phnom
+    // Penh branch scope (and see their own branch only, below); the staff check applies where the directory is loaded.
+    const staffCheck = role === 'SUPER_ADMIN' || role === 'ADMIN';
     for (let i = 0; i < devices.length; i++) {
       const d = devices[i];
-      if (ppDirectoryScope.isDeviceInScope(d)) {
+      if (staffCheck ? ppDirectoryScope.isDeviceInScope(d) : ppDirectoryScope.isDeviceInScope({ branchId: d.branchId, branchName: d.branchName, stage: d.stage, staff: '', installedByStaff: '' })) {
         allowed.push(d);
       } else if (d.serial) {
         excluded.add(d.serial.toUpperCase());
       }
     }
     return { ppScopedDevices: allowed, excludedDeviceSerials: excluded };
-  }, [devices, ppDirectoryScope]);
+  }, [devices, ppDirectoryScope, role]);
 
   // Pre-warm the WeakMap device serial cache after initial dashboard entrance settles so Manage drawers open in 0ms
   useEffect(() => {
