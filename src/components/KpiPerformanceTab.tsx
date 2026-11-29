@@ -7083,17 +7083,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     }`}
                                   >
                                     <div className="leading-tight flex flex-col items-center justify-center">
-                                      <span className={`block text-xs font-semibold tabular-nums leading-none ${isWk || isHol ? 'text-white font-bold' : 'text-white'}`}>
-                                        {d.dayNum}
-                                      </span>
                                       <span
-                                        className={`block text-[10px] font-medium leading-none mt-1 ${
+                                        className={`block text-[10px] font-medium leading-none ${
                                           isHol || d.isSunday || d.isSaturday
                                             ? 'text-amber-300 font-semibold tracking-wide'
                                             : 'text-white font-medium'
                                         }`}
                                       >
-                                        {isHol ? 'Hol' : d.dayOfWeek}
+                                        {d.dayOfWeek}
+                                      </span>
+                                      <span className={`block text-xs font-semibold tabular-nums leading-none mt-1 ${isWk || isHol ? 'text-white font-bold' : 'text-white'}`}>
+                                        {d.dayNum}
                                       </span>
                                     </div>
                                   </th>
@@ -7528,17 +7528,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           }`}
                         >
                           <div className="leading-tight flex flex-col items-center justify-center">
-                            <span className={`block text-xs font-semibold tabular-nums leading-none ${isWk || isHol ? 'text-white font-bold' : 'text-white'}`}>
-                              {d.dayNum}
-                            </span>
                             <span
-                              className={`block text-[10px] font-medium leading-none mt-1 ${
+                              className={`block text-[10px] font-medium leading-none ${
                                 isHol || d.isSunday || d.isSaturday
                                             ? 'text-amber-300 font-semibold tracking-wide'
                                             : 'text-white font-medium'
                               }`}
                             >
-                              {isHol ? 'Hol' : d.dayOfWeek}
+                              {d.dayOfWeek}
+                            </span>
+                            <span className={`block text-xs font-semibold tabular-nums leading-none mt-1 ${isWk || isHol ? 'text-white font-bold' : 'text-white'}`}>
+                              {d.dayNum}
                             </span>
                           </div>
                         </th>
