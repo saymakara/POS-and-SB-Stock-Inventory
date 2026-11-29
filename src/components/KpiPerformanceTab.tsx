@@ -8466,12 +8466,11 @@ const TargetBar: React.FC<{
       title ||
       `Management level staff are exempt from individual field KPIs (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
     return (
-      <div className="flex items-center gap-1.5 min-w-0" title={mgtTooltip}>
+      <div className="flex items-center justify-end min-w-0" title={mgtTooltip}>
         <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90 whitespace-nowrap inline-flex items-center gap-1">
           <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
           <span>Exempt</span>
         </span>
-        {pct > 0 && <span className="text-[10px] text-slate-500 font-figure tabular-nums whitespace-nowrap">({pct}%)</span>}
       </div>
     );
   }
