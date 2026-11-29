@@ -4593,7 +4593,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={active}
                   onClick={() => handleViewChange(t.id)}
-                  className={`relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
+                  className={`group relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
                     active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -4605,7 +4605,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       transition={SPRING}
                     />
                   )}
-                  <Icon className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${t.accentColor}`} aria-hidden />
+                  <Icon
+                    className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${
+                      active ? t.accentColor : 'text-slate-400 group-hover:text-slate-600'
+                    }`}
+                    aria-hidden
+                  />
                   <span className="relative z-10">{t.label}</span>
                   {t.count !== undefined && (
                     <span
@@ -6389,7 +6394,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'staff' && staffSubView === 'summary'}
                   onClick={() => handleTableModeChange('staff')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'staff' && staffSubView === 'summary' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6401,7 +6406,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Users className="w-3.5 h-3.5 relative z-10 text-sky-600" aria-hidden />
+                  <Users className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'summary' ? 'text-sky-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">KPI by Staff</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'summary' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     {statusFilteredStaff.length}
@@ -6412,7 +6417,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'branch' && branchSubView === 'summary'}
                   onClick={() => handleTableModeChange('branch')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'branch' && branchSubView === 'summary' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6424,7 +6429,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Building2 className="w-3.5 h-3.5 relative z-10 text-emerald-600" aria-hidden />
+                  <Building2 className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'summary' ? 'text-emerald-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">KPI by Branch</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'summary' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     {statusFilteredBranches.length}
@@ -6435,7 +6440,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'staff' && staffSubView === 'monthly'}
                   onClick={() => handleTableModeChange('staff_monthly')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'staff' && staffSubView === 'monthly' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6447,7 +6452,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Users className="w-3.5 h-3.5 relative z-10 text-teal-600" aria-hidden />
+                  <Users className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'monthly' ? 'text-teal-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">Staff Monthly KPI</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'monthly' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     {monthlyMatrixYear}
@@ -6458,7 +6463,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'branch' && branchSubView === 'monthly'}
                   onClick={() => handleTableModeChange('branch_monthly')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'branch' && branchSubView === 'monthly' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6470,7 +6475,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Building2 className="w-3.5 h-3.5 relative z-10 text-cyan-600" aria-hidden />
+                  <Building2 className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'monthly' ? 'text-cyan-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">Branch Monthly KPI</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'monthly' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     {monthlyMatrixYear}
@@ -6481,7 +6486,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'staff' && staffSubView === 'daily'}
                   onClick={() => handleTableModeChange('staff_daily')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'staff' && staffSubView === 'daily' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6493,7 +6498,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Calendar className="w-3.5 h-3.5 relative z-10 text-amber-500" aria-hidden />
+                  <Calendar className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'daily' ? 'text-amber-500' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">{isTaskMode ? 'Staff Daily Tasks' : 'Staff Daily Points'}</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'daily' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     1–{matrixDays.length}d
@@ -6504,7 +6509,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   role="tab"
                   aria-selected={tableMode === 'branch' && branchSubView === 'daily'}
                   onClick={() => handleTableModeChange('branch_daily')}
-                  className={`relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
+                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
                     tableMode === 'branch' && branchSubView === 'daily' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
@@ -6516,7 +6521,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       className={CAPSULE_PILL_CLS}
                     />
                   )}
-                  <Calendar className="w-3.5 h-3.5 relative z-10 text-indigo-600" aria-hidden />
+                  <Calendar className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'daily' ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
                   <span className="relative z-10">{isTaskMode ? 'Branch Daily Tasks' : 'Branch Daily Points'}</span>
                   <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'daily' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
                     1–{matrixDays.length}d
