@@ -3953,16 +3953,66 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     setQuery('');
   };
 
+  // (29 Nov 2026) matrix tabs / Level tabs / By Points-Task Count: the tapped tab lights up at once (InstantPillTabs)
+  type MatrixTabKey = 'branch' | 'staff' | 'branch_monthly' | 'staff_monthly' | 'branch_daily' | 'staff_daily';
+  const matrixTabValue: MatrixTabKey = tableMode === 'staff'
+    ? (staffSubView === 'summary' ? 'staff' : staffSubView === 'monthly' ? 'staff_monthly' : 'staff_daily')
+    : (branchSubView === 'summary' ? 'branch' : branchSubView === 'monthly' ? 'branch_monthly' : 'branch_daily');
+  const staffTabCount = statusFilteredStaff.length;
+  const branchTabCount = statusFilteredBranches.length;
+  const matrixDayCount = matrixDays.length;
+  const matrixTabItems = useMemo<InstantTabItem<MatrixTabKey>[]>(() => {
+    const tab = (id: MatrixTabKey, Icon: typeof Users, onCls: string, label: string, badge: React.ReactNode): InstantTabItem<MatrixTabKey> => ({
+      id,
+      render: (active) => (
+        <>
+          <Icon className={`w-3.5 h-3.5 relative z-10 transition-colors ${active ? onCls : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
+          <span className="relative z-10">{label}</span>
+          <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
+            {badge}
+          </span>
+        </>
+      ),
+    });
+    return [
+      tab('staff', Users, 'text-sky-600', 'KPI by Staff', staffTabCount),
+      tab('branch', Building2, 'text-emerald-600', 'KPI by Branch', branchTabCount),
+      tab('staff_monthly', Users, 'text-teal-600', 'Staff Monthly KPI', monthlyMatrixYear),
+      tab('branch_monthly', Building2, 'text-cyan-600', 'Branch Monthly KPI', monthlyMatrixYear),
+      tab('staff_daily', Calendar, 'text-amber-500', isTaskMode ? 'Staff Daily Tasks' : 'Staff Daily Points', `1–${matrixDayCount}d`),
+      tab('branch_daily', Calendar, 'text-indigo-600', isTaskMode ? 'Branch Daily Tasks' : 'Branch Daily Points', `1–${matrixDayCount}d`),
+    ];
+  }, [staffTabCount, branchTabCount, monthlyMatrixYear, matrixDayCount, isTaskMode]);
+  const metricModeItems = useMemo<InstantTabItem<KpiMetricMode>[]>(() => ([
+    { m: 'points' as const, label: 'By Points', Icon: Award, accent: 'text-amber-500' },
+    { m: 'tasks' as const, label: 'Task Count', Icon: CheckSquare, accent: 'text-emerald-600' },
+  ]).map(({ m, label, Icon, accent }) => ({
+    id: m,
+    render: () => (
+      <>
+        <Icon className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${accent}`} aria-hidden />
+        <span className="relative z-10">{label}</span>
+      </>
+    ),
+  })), []);
+  const handleStaffLevelChange = useCallback((next: 'all' | 'field' | 'ho_support' | 'team_lead' | 'management') => {
+    startMatrixTransition(() => setStaffLevelFilter(next));
+  }, []);
+  const handleStatusFilterChange = useCallback((v: string) => {
+    startMatrixTransition(() => setStatusFilter(v as 'ALL' | KpiRating));
+  }, []);
+  const handleTableTaskSelect = useCallback((code: string) => handleSelectTaskFilter(code, false), [handleSelectTaskFilter]);
+
   const tableTaskFilterEl = (
     <div className="inline-flex items-center gap-1.5">
       <span className="text-[11px] text-slate-500 font-medium">Task:</span>
-      <select
+      <InstantSelect
         aria-label="Filter table by task sub-category"
         value={taskFilter}
-        onChange={(e) => handleSelectTaskFilter(e.target.value, false)}
+        onChange={handleTableTaskSelect}
         title="Filter this table by specific task (sub-category) to view involved staff and branches"
-        className={`text-xs rounded-xl border px-2.5 py-1 cursor-pointer max-w-[230px] font-medium outline-none transition ${
-          taskFilter !== 'ALL'
+        className={(v) => `text-xs rounded-xl border px-2.5 py-1 cursor-pointer max-w-[230px] font-medium outline-none transition ${
+          v !== 'ALL'
             ? 'border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] font-semibold'
             : 'border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700'
         }`}
@@ -3983,7 +4033,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               </optgroup>
             );
           })}
-      </select>
+      </InstantSelect>
       {taskFilter !== 'ALL' && (
         <button
           type="button"
@@ -4194,42 +4244,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div
-              ref={heroMetricToggleRef}
-              className={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              role="tablist"
-              aria-label="KPI metric mode"
-            >
-              {([
-                { m: 'points' as const, label: 'By Points', Icon: Award, accent: 'text-amber-500' },
-                { m: 'tasks' as const, label: 'Task Count', Icon: CheckSquare, accent: 'text-emerald-600' },
-              ]).map(({ m, label, Icon, accent }) => {
-                const active = metricMode === m;
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => handleMetricModeChange(m)}
-                    className={`relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
-                      active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                    }`}
-                  >
-                    {active && (
-                      <PillMotion
-                        layoutId="kpi-metric-mode-pill"
-                        aria-hidden
-                        transition={SPRING}
-                        className={CAPSULE_PILL_CLS}
-                      />
-                    )}
-                    <Icon className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${accent}`} aria-hidden />
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <InstantPillTabs
+              trackRef={heroMetricToggleRef}
+              value={metricMode}
+              onChange={handleMetricModeChange}
+              items={metricModeItems}
+              ariaLabel="KPI metric mode"
+              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              layoutId="kpi-metric-mode-pill"
+              transition={SPRING}
+            />
             <div ref={periodMenuRef} className="relative">
               {period === 'CUSTOM' ? (
                 <div className="inline-flex items-center p-0.5 rounded-xl border bg-[#eaf4f2] border-[#c3e0da] text-[#1d5c55] shadow-2xs gap-0.5">
@@ -6387,147 +6412,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 max-w-full ml-auto">
               <div className="overflow-x-auto no-scrollbar max-w-full py-0.5">
-                <div className={`${CAPSULE_TRACK_CLS} text-[11px] shrink-0 whitespace-nowrap`} role="tablist" aria-label="Matrix mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'staff' && staffSubView === 'summary'}
-                  onClick={() => handleTableModeChange('staff')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'staff' && staffSubView === 'summary' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'staff' && staffSubView === 'summary' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Users className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'summary' ? 'text-sky-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">KPI by Staff</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'summary' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    {statusFilteredStaff.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'branch' && branchSubView === 'summary'}
-                  onClick={() => handleTableModeChange('branch')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'branch' && branchSubView === 'summary' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'branch' && branchSubView === 'summary' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Building2 className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'summary' ? 'text-emerald-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">KPI by Branch</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'summary' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    {statusFilteredBranches.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'staff' && staffSubView === 'monthly'}
-                  onClick={() => handleTableModeChange('staff_monthly')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'staff' && staffSubView === 'monthly' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'staff' && staffSubView === 'monthly' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Users className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'monthly' ? 'text-teal-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">Staff Monthly KPI</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'monthly' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    {monthlyMatrixYear}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'branch' && branchSubView === 'monthly'}
-                  onClick={() => handleTableModeChange('branch_monthly')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'branch' && branchSubView === 'monthly' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'branch' && branchSubView === 'monthly' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Building2 className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'monthly' ? 'text-cyan-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">Branch Monthly KPI</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'monthly' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    {monthlyMatrixYear}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'staff' && staffSubView === 'daily'}
-                  onClick={() => handleTableModeChange('staff_daily')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'staff' && staffSubView === 'daily' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'staff' && staffSubView === 'daily' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Calendar className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'staff' && staffSubView === 'daily' ? 'text-amber-500' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">{isTaskMode ? 'Staff Daily Tasks' : 'Staff Daily Points'}</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'staff' && staffSubView === 'daily' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    1–{matrixDays.length}d
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tableMode === 'branch' && branchSubView === 'daily'}
-                  onClick={() => handleTableModeChange('branch_daily')}
-                  className={`group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors ${
-                    tableMode === 'branch' && branchSubView === 'daily' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
-                >
-                  {tableMode === 'branch' && branchSubView === 'daily' && (
-                    <PillMotion
-                      layoutId="kpi-table-mode-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <Calendar className={`w-3.5 h-3.5 relative z-10 transition-colors ${tableMode === 'branch' && branchSubView === 'daily' ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'}`} aria-hidden />
-                  <span className="relative z-10">{isTaskMode ? 'Branch Daily Tasks' : 'Branch Daily Points'}</span>
-                  <span className={`relative z-10 text-[10px] px-1.5 py-0.2 rounded-full font-figure tabular-nums transition-colors ${tableMode === 'branch' && branchSubView === 'daily' ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS}`}>
-                    1–{matrixDays.length}d
-                  </span>
-                </button>
-
-                </div>
+                <InstantPillTabs
+                  value={matrixTabValue}
+                  onChange={handleTableModeChange}
+                  items={matrixTabItems}
+                  ariaLabel="Matrix mode"
+                  trackCls={`${CAPSULE_TRACK_CLS} text-[11px] shrink-0 whitespace-nowrap`}
+                  btnCls="group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full cursor-pointer transition-colors"
+                  layoutId="kpi-table-mode-pill"
+                  transition={SPRING}
+                />
               </div>
 
               <ExportCsvButton
@@ -6707,12 +6601,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   {tableTaskFilterEl}
                   <div className="inline-flex items-center gap-1.5">
                     <span className="text-[11px] text-slate-500 font-medium">Status:</span>
-                    <select
+                    <InstantSelect
                       aria-label="Filter by performance status"
                       value={statusFilter}
-                      onChange={(e) => { const v = e.target.value as 'ALL' | KpiRating; startMatrixTransition(() => setStatusFilter(v)); }}
-                      className={`text-xs rounded-xl border px-2.5 py-1 cursor-pointer font-medium outline-none transition ${
-                        statusFilter !== 'ALL'
+                      onChange={handleStatusFilterChange}
+                      className={(v) => `text-xs rounded-xl border px-2.5 py-1 cursor-pointer font-medium outline-none transition ${
+                        v !== 'ALL'
                           ? 'border-[#004e75]/40 bg-sky-50/90 text-[#002F4A]'
                           : 'border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700'
                       }`}
@@ -6725,7 +6619,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       {tableMode === 'staff' && (
                         <option value="Management (Exempt)">Management (Exempt) ({matrixStatusCounts['Management (Exempt)']})</option>
                       )}
-                    </select>
+                    </InstantSelect>
                     {statusFilter !== 'ALL' && (
                       <button
                         type="button"
@@ -6764,35 +6658,25 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     return (
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-500 font-medium">Level:</span>
-                      <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs flex-wrap`} role="tablist" aria-label="Staff level filter">
-                        {levelTabs.map((t) => {
-                          const active = staffLevelFilter === t.id;
-                          return (
-                            <button
-                              key={t.id}
-                              type="button"
-                              role="tab"
-                              aria-selected={active}
-                              title={t.title}
-                              onClick={() => startMatrixTransition(() => setStaffLevelFilter(t.id))}
-                              className={`relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                                active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                              }`}
-                            >
-                              {active && (
-                                <PillMotion
-                                  layoutId="kpi-staff-level-pill"
-                                  aria-hidden
-                                  transition={SPRING}
-                                  className={CAPSULE_PILL_CLS}
-                                />
-                              )}
+                      <InstantPillTabs
+                        value={staffLevelFilter}
+                        onChange={handleStaffLevelChange}
+                        items={levelTabs.map((t) => ({
+                          id: t.id,
+                          title: t.title,
+                          render: () => (
+                            <>
                               <span className={`w-2 h-2 rounded-full relative z-10 shrink-0 ${t.dotCls}`} aria-hidden />
                               <span className="relative z-10">{t.label} ({t.count})</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                            </>
+                          ),
+                        }))}
+                        ariaLabel="Staff level filter"
+                        trackCls={`${CAPSULE_TRACK_COMPACT_CLS} text-xs flex-wrap`}
+                        btnCls="relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        layoutId="kpi-staff-level-pill"
+                        transition={SPRING}
+                      />
                     </div>
                     );
                   })()}
@@ -8042,41 +7926,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               transition={SPRING}
               className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 rounded-full p-1 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5"
             >
-              <div
-                className={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-                role="tablist"
-                aria-label="KPI metric mode quick switch"
-              >
-                {([
-                  { m: 'points' as const, label: 'By Points', Icon: Award, accent: 'text-amber-500' },
-                  { m: 'tasks' as const, label: 'Task Count', Icon: CheckSquare, accent: 'text-emerald-600' },
-                ]).map(({ m, label, Icon, accent }) => {
-                  const active = metricMode === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => handleMetricModeChange(m)}
-                      className={`relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
-                        active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                      }`}
-                    >
-                      {active && (
-                        <PillMotion
-                          layoutId="kpi-metric-mode-pill-floating"
-                          aria-hidden
-                          transition={SPRING}
-                          className={CAPSULE_PILL_CLS}
-                        />
-                      )}
-                      <Icon className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${accent}`} aria-hidden />
-                      <span className="relative z-10">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <InstantPillTabs
+                value={metricMode}
+                onChange={handleMetricModeChange}
+                items={metricModeItems}
+                ariaLabel="KPI metric mode quick switch"
+                trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+                btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+                layoutId="kpi-metric-mode-pill-floating"
+                transition={SPRING}
+              />
             </motion.div>
           )}
         </AnimatePresence>,
@@ -8476,7 +8335,7 @@ const SubCatCategoryTabs = React.memo(function SubCatCategoryTabs({ value, onCha
             onClick={() => {
               const next = active && id !== 'ALL' ? 'ALL' : id;
               setShown(next);
-              onChange(next);
+              runAfterPaint(() => onChange(next));
             }}
             className={`relative px-3 py-1.5 rounded-full text-xs transition-colors cursor-pointer select-none outline-none inline-flex items-center gap-1.5 ${
               active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
@@ -8496,6 +8355,89 @@ const SubCatCategoryTabs = React.memo(function SubCatCategoryTabs({ value, onCha
     </div>
   );
 });
+
+/**
+ * (29 Nov 2026) KPI Performance -> Branch & Staff Performance Matrix: the matrix tabs, the Level tabs and the By Points /
+ * Task Count switch. The tapped tab shows as selected at once (its own small state); the page follows in a transition, so
+ * on a slow computer the highlight no longer waits for the KPI tables to redraw (650-820 ms at 4x slower CPU before).
+ * A change made elsewhere (a KPI card, Clear filters) still moves the highlight: `value` always wins when it changes.
+ */
+type InstantTabItem<T extends string> = { id: T; title?: string; render: (active: boolean) => React.ReactNode };
+/** Run `fn` once the browser has painted the next frame, so a highlight set just before shows first (the KPI page's
+ *  own redraw is one long piece of work that cannot pause for a paint). */
+function runAfterPaint(fn: () => void) {
+  if (typeof requestAnimationFrame !== 'function') { fn(); return; }
+  requestAnimationFrame(() => { setTimeout(fn, 0); });
+}
+function useInstantValue<T>(value: T): [T, (v: T) => void] {
+  const [shown, setShown] = useState(value);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) { setSeen(value); setShown(value); }
+  return [shown, setShown];
+}
+function InstantPillTabsInner<T extends string>({ value, onChange, items, ariaLabel, trackCls, btnCls, layoutId, transition, trackRef }: {
+  value: T;
+  onChange: (next: T) => void;
+  items: InstantTabItem<T>[];
+  ariaLabel: string;
+  trackCls: string;
+  btnCls: string;
+  layoutId: string;
+  transition: typeof SPRING;
+  trackRef?: React.Ref<HTMLDivElement>;
+}) {
+  const [shown, setShown] = useInstantValue(value);
+  return (
+    <div ref={trackRef} className={trackCls} role="tablist" aria-label={ariaLabel}>
+      {items.map((it) => {
+        const active = shown === it.id;
+        return (
+          <button
+            key={it.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            title={it.title}
+            onClick={() => {
+              if (active) return;
+              setShown(it.id);
+              runAfterPaint(() => onChange(it.id));
+            }}
+            className={`${btnCls} ${active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS}`}
+          >
+            {active && <PillMotion layoutId={layoutId} aria-hidden transition={transition} className={CAPSULE_PILL_CLS} />}
+            {it.render(active)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+const InstantPillTabs = React.memo(InstantPillTabsInner) as typeof InstantPillTabsInner;
+
+/** (29 Nov 2026) A filter list (Task / Status) that shows the picked choice at once while the table follows in a transition.
+ *  Before, React put the old choice back on screen until the table had redrawn. */
+function InstantSelect({ value, onChange, className, children, ...rest }: Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange' | 'className'> & {
+  value: string;
+  onChange: (next: string) => void;
+  className: (shown: string) => string;
+}) {
+  const [shown, setShown] = useInstantValue(value);
+  return (
+    <select
+      {...rest}
+      value={shown}
+      onChange={(e) => {
+        const next = e.target.value;
+        setShown(next);
+        runAfterPaint(() => onChange(next));
+      }}
+      className={className(shown)}
+    >
+      {children}
+    </select>
+  );
+}
 
 const TargetBar: React.FC<{
   pct: number;
