@@ -2749,9 +2749,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   }, [activeDevices]);
 
   const activePeriodLabel = range.label;
-  const branchScopeDisplay = branchScopedId
-    ? `Branch Code ${branchScopedId}`
-    : `Phnom Penh · ${fmtNum(branches.length)} branches`;
 
   const kpiPending = isSupabaseConfigured && kpiData === null && !kpiSettled;
   const installsPending = isSupabaseConfigured && scopedFieldInstalls === null && fieldInstallsLoading;
@@ -3131,15 +3128,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   ? `Branch Code ${branchScopedId} Operations Overview`
                   : 'Executive Operations Overview'}
               </h1>
-              <p className={`text-[13px] leading-relaxed mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
-                <span className={`font-semibold ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>{branchScopeDisplay}</span>
-                <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
-                {kpiPending ? (
-                  <span className="inline-block skeleton h-3.5 w-40 align-middle rounded" aria-hidden="true" />
-                ) : (
-                  <span>{fmtNum(scopedKpiTotals.activeStaffCount)} active staff across 5 field channels</span>
-                )}
-              </p>
             </div>
           </div>
 
