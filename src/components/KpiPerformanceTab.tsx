@@ -4229,7 +4229,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         aria-label="KPI Performance statistics"
       >
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-3xl">
+          <div className="max-w-3xl">
             <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
               <BarChart3 className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
               <span>
@@ -4239,9 +4239,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 </span>
               </span>
             </h1>
-            <p className="text-sm sm:text-base leading-relaxed text-slate-600">
-              Live institutional performance tracking across field installations, KHQR merchant onboarding, and credit card acquisitions.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
