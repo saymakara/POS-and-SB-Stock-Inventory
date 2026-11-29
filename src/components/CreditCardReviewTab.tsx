@@ -598,7 +598,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                 <button type="button" onClick={refresh} className="underline cursor-pointer">Try again</button>
               </div>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
               {BOARD_COLS.map((col) => {
                 const colItems = boardColumnsData[col.id];
                 const dragFrom = draggingEntry ? ccBoardCol(draggingEntry) : null;
@@ -628,18 +628,18 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                       setPendingDrop({ entry: draggingEntry, target: col.id });
                       setDraggingEntry(null);
                     }}
-                    className={`rounded-2xl border p-3 transition-all duration-150 flex flex-col min-h-[420px] ${
+                    className={`rounded-2xl border p-3 transition-all duration-150 flex flex-col h-[620px] xl:h-[700px] ${
                       isOver
                         ? `${col.dropCls} border-dashed ring-2 ring-[#002F4A]/15 shadow-sm`
                         : acceptsDrop
-                          ? 'bg-slate-50/90 border-dashed border-slate-300'
+                          ? 'bg-white border-dashed border-slate-300 shadow-2xs'
                           : isHighlighted
-                            ? 'bg-white border-[#002F4A] ring-2 ring-sky-100'
-                            : 'bg-slate-50/80 border-slate-200/90'
+                            ? 'bg-white border-[#002F4A] ring-2 ring-sky-100 shadow-xs'
+                            : 'bg-white border-slate-200/90 shadow-2xs'
                     }`}
                   >
                     {/* Column Header */}
-                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/80 px-1">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/80 px-1 shrink-0">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className={`w-2 h-2 rounded-full shrink-0 ${col.dotCls}`} aria-hidden />
                         <ColIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
@@ -651,7 +651,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                     </div>
 
                     {/* Column Body */}
-                    <div className="space-y-2.5 flex-1 max-h-[680px] overflow-y-auto pr-0.5">
+                    <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
                       {boardRows === null && !loadError ? (
                         [0, 1, 2].map((s) => (
                           <div key={s} className="rounded-xl border border-slate-200/80 bg-white p-3 space-y-2">
@@ -1371,12 +1371,12 @@ const CcBoardCard = memo(function CcBoardCard({
           ev.dataTransfer.setData('text/plain', e.recordId);
         }}
         onDragEnd={onDragEndCard}
-        className={`group rounded-xl border bg-white transition-all ${
+        className={`group rounded-xl border transition-all ${
           isDragging
-            ? 'opacity-45 scale-[0.98] border-dashed border-[#002F4A]/50'
+            ? 'opacity-45 scale-[0.98] bg-white border-dashed border-[#002F4A]/50'
             : expanded
-              ? 'border-[#002F4A]/40 ring-2 ring-sky-100/80 shadow-sm'
-              : 'border-slate-200/90 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
+              ? 'bg-white border-[#002F4A]/40 ring-2 ring-sky-100/80 shadow-sm'
+              : 'bg-[#f8fafc] hover:bg-white border-slate-200/85 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
         }`}
       >
         <div
