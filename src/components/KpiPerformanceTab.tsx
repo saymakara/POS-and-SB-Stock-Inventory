@@ -4727,8 +4727,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   <h3 className="text-sm font-bold text-slate-900">Performance Velocity &amp; Monthly Target Achievement</h3>
                   <p className="text-[11.5px] text-slate-500 font-medium">
                     {isTaskMode
-                      ? 'Task count trajectory across time and actual vs target achievement'
-                      : 'Point output trajectory across time and actual vs target achievement'}
+                      ? 'Tasks trend over time and monthly target progress'
+                      : 'Points trend over time and monthly target progress'}
                   </p>
                 </div>
               </div>
@@ -5141,7 +5141,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 <h3 className="text-sm font-bold text-slate-900">
                   {isTaskMode ? 'KPI Types & Task Breakdown' : 'KPI Types & Point Breakdown'}
                 </h3>
-                <p className="text-[11.5px] text-slate-500 font-medium">Hardware deployments, QR merchant onboarding, and card acquisitions · click a category to filter</p>
+                <p className="text-[11.5px] text-slate-500 font-medium">Breakdown across all field channels · click a category to filter</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
