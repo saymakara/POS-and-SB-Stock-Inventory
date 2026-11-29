@@ -237,10 +237,8 @@ const STATIC_SUBCATEGORY_DEFS: ReadonlyArray<{
   { code: 'CC_PRIMARY', category: 'Credit Card', defaultLabel: 'Primary Credit Card Onboarded', unit: 'cards', getCount: (r) => r.ccPrimary || 0 },
   { code: 'CC_SUPP', category: 'Credit Card', defaultLabel: 'Supplementary Card Onboarded', unit: 'supp. cards', getCount: (r) => r.ccSupp || 0 },
   { code: 'CC_ONBOARD_FAIL', category: 'Credit Card', defaultLabel: 'Credit Card Onboarding Failed', unit: 'applications', getCount: (r) => Number(r.extra?.['CC_ONBOARD_FAIL']) || 0 },
-  { code: 'MV_ONBOARD_FAIL', category: 'Merchant Visit', defaultLabel: 'Merchant Onboarding Failed', unit: 'visits', getCount: (r) => Number(r.extra?.['MV_ONBOARD_FAIL']) || 0 },
 ];
 const STATIC_SUBCATEGORY_MAP = new Map(STATIC_SUBCATEGORY_DEFS.map((d) => [d.code, d]));
-const HIDDEN_SUBCATEGORY_CODES = new Set(['KHQR_MATERIAL', 'KHQR_ONBOARD_FAIL']);
 
 function resolveTaskRuleCategory(code: string, ruleMap: Map<string, KpiPointRule>): KpiViewCategory {
   if (isBoothEventCode(code)) return 'Booth Event';
@@ -281,39 +279,39 @@ function buildSubCategoryItems(
   ruleMap: Map<string, KpiPointRule>,
   includeAdjustments = true
 ): SubCategoryItem[] {
-  const items: SubCategoryItem[] = STATIC_SUBCATEGORY_DEFS.map((def) => {
-    const count = def.getCount(r);
-    const unitPts = rulePts(ruleMap, def.code);
-    return {
-      code: def.code,
-      category: def.category,
-      label: ruleMap.get(def.code)?.subCategory || def.defaultLabel,
-      count,
-      unitPts,
-      points: count * unitPts,
-      unit: def.unit,
-    };
-  });
-  const seenCodes = new Set(items.map((it) => it.code));
-  for (const [code, rawVal] of Object.entries(r.extra || {})) {
-    const count = Number(rawVal) || 0;
-    if (!count || seenCodes.has(code) || HIDDEN_SUBCATEGORY_CODES.has(code)) continue;
-    seenCodes.add(code);
-    const rule = ruleMap.get(code);
-    const category = resolveTaskRuleCategory(code, ruleMap);
-    const label = rule?.subCategory || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' ');
-    const unitPts = isBoothEventCode(code)
-      ? (rule && (rule.active || rule.points > 0) ? rule.points : 0)
-      : (rulePts(ruleMap, code) || (rule?.points ?? 1));
-    items.push({
-      code,
-      category,
-      label,
-      count,
-      unitPts,
-      points: count * unitPts,
-      unit: rule?.unit || 'visits',
+  const items: SubCategoryItem[] = [];
+  if (ruleMap.size > 0) {
+    // Mirror the exact rules configured in Settings -> KPI Rules
+    ruleMap.forEach((rule, code) => {
+      const stat = STATIC_SUBCATEGORY_MAP.get(code);
+      const count = stat ? stat.getCount(r) : (Number(r.extra?.[code]) || 0);
+      const unitPts = isBoothEventCode(code)
+        ? (rule.active || rule.points > 0 ? rule.points : 0)
+        : rulePts(ruleMap, code);
+      items.push({
+        code,
+        category: resolveTaskRuleCategory(code, ruleMap),
+        label: rule.subCategory || stat?.defaultLabel || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' '),
+        count,
+        unitPts,
+        points: count * unitPts,
+        unit: stat?.unit || rule.unit || 'visits',
+      });
     });
+  } else {
+    for (const def of STATIC_SUBCATEGORY_DEFS) {
+      const count = def.getCount(r);
+      const unitPts = rulePts(ruleMap, def.code);
+      items.push({
+        code: def.code,
+        category: def.category,
+        label: def.defaultLabel,
+        count,
+        unitPts,
+        points: count * unitPts,
+        unit: def.unit,
+      });
+    }
   }
   if (includeAdjustments) {
     // (22 Nov 2026) Booth Event / Standby VIP: points adjustment for shared booth tags
@@ -324,7 +322,7 @@ function buildSubCategoryItems(
   }
   return items
     .map((it) => ({ ...it, points: Math.round(it.points * 100) / 100 }))
-    .sort((a, b) => b.points - a.points || b.count - a.count);
+    .sort((a, b) => b.points - a.points || b.count - a.count || a.label.localeCompare(b.label));
 }
 /** (27 Nov 2026) day tooltips: Merchant Visit without the Booth Event days, then the Booth Event days */
 function mvBoothNote(raw?: { mvTasks?: number; boothTasks?: number } | null): string {
@@ -1874,34 +1872,37 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       branchIds: Set<string>;
     }>();
 
-    // Seed all known static and dynamic rules so every sub-category is selectable
-    for (const def of STATIC_SUBCATEGORY_DEFS) {
-      agg.set(def.code, {
-        code: def.code,
-        category: def.category,
-        label: ruleMap.get(def.code)?.subCategory || def.defaultLabel,
-        count: 0,
-        unitPts: rulePts(ruleMap, def.code),
-        points: 0,
-        unit: def.unit,
-        staffIds: new Set(),
-        branchIds: new Set(),
+    // Seed directly from Settings KPI Rules so the task catalog stays 1:1 with Settings
+    if (ruleMap.size > 0) {
+      ruleMap.forEach((rule, code) => {
+        const stat = STATIC_SUBCATEGORY_MAP.get(code);
+        agg.set(code, {
+          code,
+          category: resolveTaskRuleCategory(code, ruleMap),
+          label: rule.subCategory || stat?.defaultLabel || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' '),
+          count: 0,
+          unitPts: isBoothEventCode(code) ? (rule.active || rule.points > 0 ? rule.points : 0) : rulePts(ruleMap, code),
+          points: 0,
+          unit: stat?.unit || rule.unit || 'visits',
+          staffIds: new Set(),
+          branchIds: new Set(),
+        });
       });
+    } else {
+      for (const def of STATIC_SUBCATEGORY_DEFS) {
+        agg.set(def.code, {
+          code: def.code,
+          category: def.category,
+          label: def.defaultLabel,
+          count: 0,
+          unitPts: rulePts(ruleMap, def.code),
+          points: 0,
+          unit: def.unit,
+          staffIds: new Set(),
+          branchIds: new Set(),
+        });
+      }
     }
-    ruleMap.forEach((rule, code) => {
-      if (agg.has(code) || HIDDEN_SUBCATEGORY_CODES.has(code)) return;
-      agg.set(code, {
-        code,
-        category: resolveTaskRuleCategory(code, ruleMap),
-        label: rule.subCategory || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' '),
-        count: 0,
-        unitPts: isBoothEventCode(code) ? (rule.active || rule.points > 0 ? rule.points : 0) : rulePts(ruleMap, code),
-        points: 0,
-        unit: rule.unit || 'visits',
-        staffIds: new Set(),
-        branchIds: new Set(),
-      });
-    });
 
     for (const s of enrichedStaff) {
       if (!isAdmin && userBranchId && s.branchId !== userBranchId) continue;
@@ -8540,9 +8541,9 @@ const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<string, Kp
     { code: 'KHQR_PRINT_LAMINATE', label: 'KHQR Print & Laminate', n: raw.khqrInstall + raw.khqrReplace, pts: (raw.khqrInstall + raw.khqrReplace) * rulePts(ruleMap, 'KHQR_PRINT_LAMINATE') },
     { code: 'CC_PRIMARY', label: 'CC Primary', n: raw.ccPrimary, pts: raw.ccPrimary * rulePts(ruleMap, 'CC_PRIMARY') },
     { code: 'CC_SUPP', label: 'CC Supp.', n: raw.ccSupp, pts: raw.ccSupp * rulePts(ruleMap, 'CC_SUPP') },
-  ];
+  ].filter((c) => ruleMap.size === 0 || ruleMap.has(c.code));
   for (const [code, n] of Object.entries(raw.extra || {})) {
-    if (!n || code === 'POS_MAINT' || code === 'SB_MAINTENANCE' || HIDDEN_SUBCATEGORY_CODES.has(code)) continue;
+    if (!n || code === 'POS_MAINT' || code === 'SB_MAINTENANCE' || (ruleMap.size > 0 && !ruleMap.has(code))) continue;
     const rule = ruleMap.get(code);
     const label = rule?.subCategory || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' ');
     const pts = n * (rulePts(ruleMap, code) || (rule?.points ?? 1));
