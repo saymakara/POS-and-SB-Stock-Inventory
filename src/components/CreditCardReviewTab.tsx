@@ -284,13 +284,11 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
 
   const boardColumnsData = useMemo(() => {
     const map: Record<BoardCol, CcEntry[]> = { PENDING: [], WAITING_DOCS: [], CONFIRMED: [], REJECTED: [] };
-    let noReviewCount = 0;
     for (const e of boardRows || []) {
       const col = ccBoardCol(e);
       if (col) map[col].push(e);
-      else noReviewCount++;
     }
-    return { map, noReviewCount };
+    return map;
   }, [boardRows]);
 
   const branchOptions = useMemo(
@@ -451,7 +449,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
       {loadError !== 'SETUP' && (<>
         <section className={REVIEW_FILTER_BAR_CLS} aria-label="Filters">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {viewMode === 'table' ? (
+            {viewMode === 'table' && (
             <div className={REVIEW_TAB_GROUP_CLS} role="tablist" aria-label="Review status">
               {REVIEW_TABS.map((t) => {
                 const active = review === t.v;
@@ -498,15 +496,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                 );
               })}
             </div>
-            ) : (
-              <div className="inline-flex items-center gap-2 px-3 h-[34px] rounded-full bg-slate-100/90 border border-slate-200/80 text-[11.5px] text-slate-600 shrink-0">
-                <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
-                <span>
-                  {isAdmin
-                    ? 'Drag cards across columns to update status · click any card for full details'
-                    : 'Kanban pipeline view · click any card for details'}
-                </span>
-              </div>
             )}
             {isAdmin && (
               <div className="relative inline-flex items-center shrink-0">
@@ -611,7 +600,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
               {BOARD_COLS.map((col) => {
-                const colItems = boardColumnsData.map[col.id];
+                const colItems = boardColumnsData[col.id];
                 const dragFrom = draggingEntry ? ccBoardCol(draggingEntry) : null;
                 const acceptsDrop = isAdmin && canBoardDrop(dragFrom, col.id);
                 const isOver = dragOverCol === col.id && acceptsDrop;
@@ -702,24 +691,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                 );
               })}
             </div>
-
-            {boardColumnsData.noReviewCount > 0 && (
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200/90 text-xs text-slate-500">
-                <span>
-                  <strong className="text-slate-700">{boardColumnsData.noReviewCount.toLocaleString()}</strong> Not onboarded (failed) entries need no review and are hidden from the board.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReview('NO_REVIEW');
-                    changeViewMode('table');
-                  }}
-                  className="font-semibold text-[#002F4A] hover:underline cursor-pointer shrink-0"
-                >
-                  View in Table →
-                </button>
-              </div>
-            )}
           </section>
         ) : (
         <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="Credit Card entries">
