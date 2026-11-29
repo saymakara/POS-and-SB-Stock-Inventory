@@ -628,7 +628,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                       setPendingDrop({ entry: draggingEntry, target: col.id });
                       setDraggingEntry(null);
                     }}
-                    className={`rounded-2xl border p-3 transition-all duration-150 flex flex-col h-[620px] xl:h-[700px] ${
+                    className={`rounded-2xl border p-3 transition-all duration-150 flex flex-col min-h-[520px] ${
                       isOver
                         ? `${col.dropCls} border-dashed ring-2 ring-[#002F4A]/15 shadow-sm`
                         : acceptsDrop
@@ -639,7 +639,11 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                     }`}
                   >
                     {/* Column Header */}
-                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/80 px-1 shrink-0">
+                    <div
+                      className={`sticky top-[4.5rem] z-10 -mx-3 -mt-3 px-4 pt-3 pb-2.5 mb-2.5 rounded-t-2xl border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0 backdrop-blur-xs ${
+                        isOver ? 'bg-white/75' : 'bg-slate-50/95'
+                      }`}
+                    >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className={`w-2 h-2 rounded-full shrink-0 ${col.dotCls}`} aria-hidden />
                         <ColIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
@@ -651,7 +655,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                     </div>
 
                     {/* Column Body */}
-                    <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto pr-0.5">
+                    <div className="space-y-2.5 flex-1">
                       {boardRows === null && !loadError ? (
                         [0, 1, 2].map((s) => (
                           <div key={s} className="rounded-xl border border-slate-200/80 bg-white p-3 space-y-2">
