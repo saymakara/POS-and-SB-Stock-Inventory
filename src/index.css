@@ -874,6 +874,10 @@ table thead th.col-no { width: 52px; text-align: center; }
 
 .kpi-matrix-table tbody td {
   box-sizing: border-box !important;
+  border-bottom: 1px solid var(--color-slate-100, #f1f5f9);
+}
+.kpi-matrix-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 /* Proportional balanced padding & crisp header tracking for Top 10 Leaderboard tables */
