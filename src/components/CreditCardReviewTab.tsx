@@ -632,10 +632,10 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                       isOver
                         ? `${col.dropCls} border-dashed ring-2 ring-[#002F4A]/15 shadow-sm`
                         : acceptsDrop
-                          ? 'bg-white border-dashed border-slate-300 shadow-2xs'
+                          ? 'bg-slate-50/90 border-dashed border-slate-300'
                           : isHighlighted
-                            ? 'bg-white border-[#002F4A] ring-2 ring-sky-100 shadow-xs'
-                            : 'bg-white border-slate-200/90 shadow-2xs'
+                            ? 'bg-slate-50/80 border-[#002F4A] ring-2 ring-sky-100'
+                            : 'bg-slate-50/80 border-slate-200/90'
                     }`}
                   >
                     {/* Column Header */}
@@ -1371,12 +1371,12 @@ const CcBoardCard = memo(function CcBoardCard({
           ev.dataTransfer.setData('text/plain', e.recordId);
         }}
         onDragEnd={onDragEndCard}
-        className={`group rounded-xl border transition-all ${
+        className={`group rounded-xl border bg-white transition-all ${
           isDragging
-            ? 'opacity-45 scale-[0.98] bg-white border-dashed border-[#002F4A]/50'
+            ? 'opacity-45 scale-[0.98] border-dashed border-[#002F4A]/50'
             : expanded
-              ? 'bg-white border-[#002F4A]/40 ring-2 ring-sky-100/80 shadow-sm'
-              : 'bg-[#f8fafc] hover:bg-white border-slate-200/85 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
+              ? 'border-[#002F4A]/40 ring-2 ring-sky-100/80 shadow-sm'
+              : 'border-slate-200/90 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
         }`}
       >
         <div
