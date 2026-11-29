@@ -7090,7 +7090,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         className={`block text-[10px] font-medium leading-none mt-1 ${
                                           isHol || d.isSunday || d.isSaturday
                                             ? 'text-amber-300 font-semibold tracking-wide'
-                                            : 'text-sky-200/90 font-medium'
+                                            : 'text-white font-medium'
                                         }`}
                                       >
                                         {isHol ? 'Hol' : d.dayOfWeek}
@@ -7535,7 +7535,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               className={`block text-[10px] font-medium leading-none mt-1 ${
                                 isHol || d.isSunday || d.isSaturday
                                             ? 'text-amber-300 font-semibold tracking-wide'
-                                            : 'text-sky-200/90 font-medium'
+                                            : 'text-white font-medium'
                               }`}
                             >
                               {isHol ? 'Hol' : d.dayOfWeek}

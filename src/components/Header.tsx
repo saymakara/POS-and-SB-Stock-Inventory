@@ -267,7 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               whileTap={{ scale: 0.985 }}
               type="button"
               onClick={onCloseMobile}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="p-1.5 rounded-lg text-[#B0BEC5] hover:text-white hover:bg-white/10 cursor-pointer"
               title="Close Navigation"
             >
               <X className="w-5 h-5" />
@@ -311,7 +311,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors duration-150 ${
                             isActive
                               ? 'bg-white/20 text-white shadow-xs border border-white/20'
-                              : 'bg-white/[0.05] text-zinc-400 group-hover:text-zinc-100 group-hover:bg-white/[0.08] group-hover:border-white/10 border border-transparent'
+                              : 'bg-white/[0.05] text-[#B0BEC5] group-hover:text-white group-hover:bg-white/[0.08] group-hover:border-white/10 border border-transparent'
                           }`}
                         >
                           <Icon className="w-3.5 h-3.5" />
@@ -410,7 +410,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                               }`}
                             >
                               <span className="flex items-center gap-2 min-w-0">
-                                <CI className={`w-3.5 h-3.5 shrink-0 transition-colors ${c.iconColor || (on ? 'text-white' : 'text-zinc-400 group-hover:text-zinc-100')}`} />
+                                <CI className={`w-3.5 h-3.5 shrink-0 transition-colors ${c.iconColor || (on ? 'text-white' : 'text-[#B0BEC5] group-hover:text-white')}`} />
                                 <span className={`truncate ${on ? 'text-white font-medium' : 'text-zinc-300 group-hover:text-white font-normal'}`}>{c.label}</span>
                               </span>
                               {c.count !== undefined && c.count > 0 && (
