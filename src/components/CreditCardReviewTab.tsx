@@ -1418,11 +1418,6 @@ const CcBoardCard = memo(function CcBoardCard({
             </div>
           </div>
 
-          {!expanded && e.reviewStatus === 'REJECTED' && e.reviewReason && (
-            <div className="mt-2 px-2 py-1 rounded-lg bg-rose-50/80 border border-rose-200/70 text-[10.5px] text-rose-700 truncate" title={e.reviewReason}>
-              {e.reviewReason}
-            </div>
-          )}
           {!expanded && colId === 'WAITING_DOCS' && (
             <div className="mt-2 px-2 py-1 rounded-lg bg-sky-50/80 border border-sky-200/70 text-[10.5px] text-sky-800 flex items-center justify-between gap-1.5">
               <span className="truncate">Well received {fmt(e.docSince)}</span>
