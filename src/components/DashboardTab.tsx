@@ -3109,9 +3109,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       {/* ───────────── 1 & 2. iOS MINIMAL HERO + 4 INSET KPI SQUIRCLES ───────────── */}
       <div
         data-hero-backdrop="dashboard"
-        className={`relative ${dateMenuOpen ? 'z-30' : ''} space-y-4`}
+        className={`relative ${dateMenuOpen ? 'z-30' : ''} rounded-3xl p-4 sm:p-5 border space-y-4 ${
+          isLight
+            ? 'bg-white border-slate-200/80 shadow-[0_1px_10px_rgba(15,23,42,0.025)]'
+            : 'bg-[#161a24] border-slate-800'
+        }`}
       >
-        <div className="relative z-20 px-1 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="relative z-20 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span
               className={`w-9 h-9 rounded-[11px] flex items-center justify-center shrink-0 shadow-xs ${
@@ -3534,16 +3538,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
         </div>
 
-        {/* 4 Inset iOS KPI Squircles inside Standalone White Shelf */}
-        <div
-          className={`relative z-10 rounded-3xl p-3.5 sm:p-4 border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_1px_10px_rgba(15,23,42,0.025)]'
-              : 'bg-[#161a24] border-slate-800'
-          }`}
-        >
+        {/* 4 Inset iOS KPI Squircles inside Unified White Hero Backdrop */}
         <section
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+          className="relative z-10 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
           aria-label="Key portal metrics"
         >
           {/* KPI 1: Field Tasks */}
@@ -3923,7 +3920,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             );
           })()}
         </section>
-        </div>
       </div>
 
       {/* ───────────── 3. ROW 1: CROSS-CHANNEL DAILY VELOCITY + CHANNEL SHARE DONUT ───────────── */}
