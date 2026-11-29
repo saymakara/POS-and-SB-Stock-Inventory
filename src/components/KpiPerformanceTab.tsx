@@ -233,15 +233,14 @@ const STATIC_SUBCATEGORY_DEFS: ReadonlyArray<{
   { code: 'SB_ADAPTOR', category: 'Sound Box', defaultLabel: 'Sound Box AC Adaptor Delivery', unit: 'adaptors', getCount: (r) => Number(r.extra?.['SB_ADAPTOR']) || Number(r.sbAdaptor) || 0 },
   { code: 'KHQR_INSTALL', category: 'KHQR', defaultLabel: 'KHQR New Installation', unit: 'merchants', getCount: (r) => r.khqrInstall || 0 },
   { code: 'KHQR_REPLACE', category: 'KHQR', defaultLabel: 'KHQR Replacement', unit: 'merchants', getCount: (r) => r.khqrReplace || 0 },
-  { code: 'KHQR_MATERIAL', category: 'KHQR', defaultLabel: 'QR Material Scanned (Bonus)', unit: 'QR items', getCount: (r) => r.khqrMaterials || 0 },
   { code: 'KHQR_PRINT_LAMINATE', category: 'KHQR', defaultLabel: 'KHQR Print & Laminate', unit: 'submissions', getCount: (r) => (r.khqrInstall || 0) + (r.khqrReplace || 0) },
-  { code: 'KHQR_ONBOARD_FAIL', category: 'KHQR', defaultLabel: 'KHQR Onboarding Failed', unit: 'attempts', getCount: (r) => Number(r.extra?.['KHQR_ONBOARD_FAIL']) || 0 },
   { code: 'CC_PRIMARY', category: 'Credit Card', defaultLabel: 'Primary Credit Card Onboarded', unit: 'cards', getCount: (r) => r.ccPrimary || 0 },
   { code: 'CC_SUPP', category: 'Credit Card', defaultLabel: 'Supplementary Card Onboarded', unit: 'supp. cards', getCount: (r) => r.ccSupp || 0 },
   { code: 'CC_ONBOARD_FAIL', category: 'Credit Card', defaultLabel: 'Credit Card Onboarding Failed', unit: 'applications', getCount: (r) => Number(r.extra?.['CC_ONBOARD_FAIL']) || 0 },
   { code: 'MV_ONBOARD_FAIL', category: 'Merchant Visit', defaultLabel: 'Merchant Onboarding Failed', unit: 'visits', getCount: (r) => Number(r.extra?.['MV_ONBOARD_FAIL']) || 0 },
 ];
 const STATIC_SUBCATEGORY_MAP = new Map(STATIC_SUBCATEGORY_DEFS.map((d) => [d.code, d]));
+const HIDDEN_SUBCATEGORY_CODES = new Set(['KHQR_MATERIAL', 'KHQR_ONBOARD_FAIL']);
 
 function resolveTaskRuleCategory(code: string, ruleMap: Map<string, KpiPointRule>): KpiViewCategory {
   if (isBoothEventCode(code)) return 'Booth Event';
@@ -298,7 +297,7 @@ function buildSubCategoryItems(
   const seenCodes = new Set(items.map((it) => it.code));
   for (const [code, rawVal] of Object.entries(r.extra || {})) {
     const count = Number(rawVal) || 0;
-    if (!count || seenCodes.has(code)) continue;
+    if (!count || seenCodes.has(code) || HIDDEN_SUBCATEGORY_CODES.has(code)) continue;
     seenCodes.add(code);
     const rule = ruleMap.get(code);
     const category = resolveTaskRuleCategory(code, ruleMap);
@@ -1890,7 +1889,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       });
     }
     ruleMap.forEach((rule, code) => {
-      if (agg.has(code)) return;
+      if (agg.has(code) || HIDDEN_SUBCATEGORY_CODES.has(code)) return;
       agg.set(code, {
         code,
         category: resolveTaskRuleCategory(code, ruleMap),
@@ -6286,18 +6285,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             <div className="min-w-[1140px] w-full">
               <div className="grid items-center gap-x-2 grid-cols-[minmax(88px,1fr)_minmax(60px,0.65fr)_minmax(50px,0.55fr)_minmax(96px,1.02fr)_minmax(92px,0.98fr)_minmax(86px,0.92fr)_minmax(94px,1fr)_minmax(102px,1.08fr)_minmax(90px,0.94fr)_minmax(86px,0.92fr)_minmax(82px,0.86fr)_minmax(88px,0.94fr)_minmax(58px,0.65fr)] glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-semibold normal-case tracking-normal px-3.5 py-2.5">
               <SortableHeader label="Period" sortKey="period" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} />
-              <SortableHeader label="Branches" sortKey="activeBranches" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
-              <SortableHeader label="Staff" sortKey="activeStaff" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
+              <SortableHeader label="Branches" sortKey="activeBranches" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
+              <SortableHeader label="Staff" sortKey="activeStaff" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="POS Terminal" sortKey={isTaskMode ? 'posTasks' : 'posPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="Sound Box" sortKey={isTaskMode ? 'sbTasks' : 'sbPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="KHQR" sortKey={isTaskMode ? 'khqrTasks' : 'khqrPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="Credit Card" sortKey={isTaskMode ? 'ccTasks' : 'ccPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="Merchant Visit" sortKey={isTaskMode ? 'mvTasks' : 'mvPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
               <SortableHeader label="Booth Event" sortKey={isTaskMode ? 'boothTasks' : 'boothPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
-              <SortableHeader label="Avg / Staff" sortKey={isTaskMode ? 'tasksPerStaff' : 'ptsPerStaff'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
-              <SortableHeader label={isTaskMode ? 'Total Pts' : 'Total Tasks'} sortKey={isTaskMode ? 'totalPoints' : 'totalTasks'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
-              <SortableHeader label={isTaskMode ? 'Total Tasks' : 'Total Pts'} sortKey={isTaskMode ? 'totalTasks' : 'totalPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
-              <SortableHeader label="Change" sortKey="growthPct" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="right" />
+              <SortableHeader label="Avg / Staff" sortKey={isTaskMode ? 'tasksPerStaff' : 'ptsPerStaff'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
+              <SortableHeader label={isTaskMode ? 'Total Pts' : 'Total Tasks'} sortKey={isTaskMode ? 'totalPoints' : 'totalTasks'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
+              <SortableHeader label={isTaskMode ? 'Total Tasks' : 'Total Pts'} sortKey={isTaskMode ? 'totalTasks' : 'totalPoints'} activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
+              <SortableHeader label="Change" sortKey="growthPct" activeKey={timelineSortKey} dir={timelineSortDir} onSort={(k) => { setTimelineSortKey(k); setTimelineSortDir((d) => (timelineSortKey === k ? (d === 'asc' ? 'desc' : 'asc') : 'desc')); }} align="center" />
             </div>
             <div className={`divide-y divide-slate-200/80 silk-rows table-quiet-body ${isMatrixPending || loadingOlderDays || (loading && data) || query !== deferredQuery ? 'is-loading' : ''}`}>
               {timeSeries.length === 0 ? (
@@ -6312,24 +6311,24 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     className="grid items-center gap-x-2 grid-cols-[minmax(88px,1fr)_minmax(60px,0.65fr)_minmax(50px,0.55fr)_minmax(96px,1.02fr)_minmax(92px,0.98fr)_minmax(86px,0.92fr)_minmax(94px,1fr)_minmax(102px,1.08fr)_minmax(90px,0.94fr)_minmax(86px,0.92fr)_minmax(82px,0.86fr)_minmax(88px,0.94fr)_minmax(58px,0.65fr)] px-3.5 py-2.5 text-[13px] text-slate-700 hover:bg-slate-50/80 transition-colors"
                   >
                     <span className="font-normal text-slate-900 tabular-nums">{t.label}</span>
-                    <span className="text-right tabular-nums font-normal text-slate-800">{fmtInt(t.activeBranches)}</span>
-                    <span className="text-right tabular-nums font-normal text-slate-800">{fmtInt(t.activeStaff)}</span>
+                    <span className="text-center tabular-nums font-normal text-slate-800">{fmtInt(t.activeBranches)}</span>
+                    <span className="text-center tabular-nums font-normal text-slate-800">{fmtInt(t.activeStaff)}</span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.posTasks} pts={t.posPoints} mode={metricMode} /></span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.sbTasks} pts={t.sbPoints} mode={metricMode} /></span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.khqrTasks} pts={t.khqrPoints} mode={metricMode} /></span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.ccTasks} pts={t.ccPoints} mode={metricMode} /></span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.mvTasks} pts={t.mvPoints} mode={metricMode} /></span>
                     <span className="text-center tabular-nums"><TaskPtsCell tasks={t.boothTasks} pts={t.boothPoints} mode={metricMode} signed /></span>
-                    <span className="text-right tabular-nums">
-                      <TaskPtsCell tasks={t.tasksPerStaff} pts={t.ptsPerStaff} mode={metricMode} align="right" decimalTasks />
+                    <span className="text-center tabular-nums">
+                      <TaskPtsCell tasks={t.tasksPerStaff} pts={t.ptsPerStaff} mode={metricMode} decimalTasks />
                     </span>
-                    <span className="text-right tabular-nums font-normal text-slate-800">
+                    <span className="text-center tabular-nums font-normal text-slate-800">
                       {isTaskMode ? fmtPts(t.totalPoints) : fmtInt(t.totalTasks)}
                     </span>
-                    <span className="text-right tabular-nums font-figure font-normal text-[#002F4A]">
+                    <span className="text-center tabular-nums font-figure font-normal text-[#002F4A]">
                       {isTaskMode ? fmtInt(t.totalTasks) : fmtPts(t.totalPoints)}
                     </span>
-                    <span className="text-right tabular-nums">
+                    <span className="text-center tabular-nums">
                       {t.growthPct === null ? (
                         <span className="text-xs text-slate-400 font-light">—</span>
                       ) : (
@@ -8596,13 +8595,12 @@ const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<string, Kp
     { code: 'SB_RETURN', label: 'SB Return', n: raw.sbReturn, pts: raw.sbReturn * rulePts(ruleMap, 'SB_RETURN') },
     { code: 'KHQR_INSTALL', label: 'KHQR Install', n: raw.khqrInstall, pts: raw.khqrInstall * rulePts(ruleMap, 'KHQR_INSTALL') },
     { code: 'KHQR_REPLACE', label: 'KHQR Replace', n: raw.khqrReplace, pts: raw.khqrReplace * rulePts(ruleMap, 'KHQR_REPLACE') },
-    { code: 'KHQR_MATERIAL', label: 'QR Materials', n: raw.khqrMaterials, pts: raw.khqrMaterials * rulePts(ruleMap, 'KHQR_MATERIAL') },
     { code: 'KHQR_PRINT_LAMINATE', label: 'KHQR Print & Laminate', n: raw.khqrInstall + raw.khqrReplace, pts: (raw.khqrInstall + raw.khqrReplace) * rulePts(ruleMap, 'KHQR_PRINT_LAMINATE') },
     { code: 'CC_PRIMARY', label: 'CC Primary', n: raw.ccPrimary, pts: raw.ccPrimary * rulePts(ruleMap, 'CC_PRIMARY') },
     { code: 'CC_SUPP', label: 'CC Supp.', n: raw.ccSupp, pts: raw.ccSupp * rulePts(ruleMap, 'CC_SUPP') },
   ];
   for (const [code, n] of Object.entries(raw.extra || {})) {
-    if (!n || code === 'POS_MAINT' || code === 'SB_MAINTENANCE') continue;
+    if (!n || code === 'POS_MAINT' || code === 'SB_MAINTENANCE' || HIDDEN_SUBCATEGORY_CODES.has(code)) continue;
     const rule = ruleMap.get(code);
     const label = rule?.subCategory || code.replace(/^MV_|^POS_|^SB_/, '').replace(/_/g, ' ');
     const pts = n * (rulePts(ruleMap, code) || (rule?.points ?? 1));
