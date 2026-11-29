@@ -271,16 +271,30 @@ interface KpiSparkSummary {
 
 function analyzeSparkTrend(
   rawValues: number[],
-  options: { invertSentiment?: boolean; isLight?: boolean; unitLabel?: string; negativeHex?: string } = {}
+  options: {
+    invertSentiment?: boolean;
+    isLight?: boolean;
+    unitLabel?: string;
+    negativeHex?: string;
+    comparison?: { current: number; previous: number; prevLabel: string };
+  } = {}
 ): KpiSparkSummary {
-  const { invertSentiment = false, isLight = true, unitLabel = 'period', negativeHex } = options;
+  const { invertSentiment = false, isLight = true, unitLabel = 'period', negativeHex, comparison } = options;
   const values = rawValues.length >= 2 ? rawValues : rawValues.length === 1 ? [rawValues[0], rawValues[0]] : [0, 0];
-  const n = values.length;
-  const split = Math.max(1, Math.floor(n / 2));
-  const firstSlice = values.slice(0, split);
-  const secondSlice = values.slice(split);
-  const prevAvg = firstSlice.reduce((s, v) => s + v, 0) / Math.max(1, firstSlice.length);
-  const currAvg = secondSlice.reduce((s, v) => s + v, 0) / Math.max(1, secondSlice.length);
+
+  let prevAvg: number;
+  let currAvg: number;
+  if (comparison) {
+    prevAvg = comparison.previous;
+    currAvg = comparison.current;
+  } else {
+    const n = values.length;
+    const split = Math.max(1, Math.floor(n / 2));
+    const firstSlice = values.slice(0, split);
+    const secondSlice = values.slice(split);
+    prevAvg = firstSlice.reduce((s, v) => s + v, 0) / Math.max(1, firstSlice.length);
+    currAvg = secondSlice.reduce((s, v) => s + v, 0) / Math.max(1, secondSlice.length);
+  }
   const diff = currAvg - prevAvg;
   const eps = Math.max(0.01, Math.max(prevAvg, currAvg) * 0.002);
 
@@ -318,13 +332,17 @@ function analyzeSparkTrend(
           ? upGoodHex
           : badHex;
 
-  const dirWord = direction === 'up' ? 'Increased' : direction === 'down' ? 'Decreased' : 'Steady';
+  const dirWord = direction === 'up' ? 'Up' : direction === 'down' ? 'Down' : 'Flat';
+  const tooltip = comparison
+    ? `${dirWord} ${badgeText} vs ${comparison.prevLabel} (${fmtNum(Math.round(currAvg))} vs ${fmtNum(Math.round(prevAvg))} ${unitLabel})`
+    : `${dirWord} ${badgeText} (${unitLabel} trajectory)`;
+
   return {
     values,
     direction,
     badgeText,
     colorHex,
-    tooltip: `${dirWord} ${badgeText} (${unitLabel} trajectory)`,
+    tooltip,
   };
 }
 
@@ -2891,31 +2909,155 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const tasksVals = sparkDays.map((p) => p.pos + p.sb + p.khqr + p.mv + p.cc);
     const deploymentVals = sparkDays.map((p) => p.pos + p.sb);
 
+    // Compare against Last Month (MoM) using scoped monthlyStaff & monthlyInstallComparison buckets
+    const targetYm =
+      viewMode === 'MONTH'
+        ? activeMonth
+        : viewMode === 'DATE'
+          ? (range.toYmd || today).slice(0, 7)
+          : currentMonth;
+    const prevYm = shiftMonthYm(targetYm, -1);
+    const prevLabel = viewMode === 'DATE' ? `${fmtMonthLabel(prevYm)} daily avg` : fmtMonthLabel(prevYm);
+
+    const monthlyStaffSrc =
+      (kpiData?.monthlyStaff?.length ? kpiData.monthlyStaff : undefined) ??
+      getCachedKpiSummary(null, null)?.monthlyStaff ??
+      [];
+
+    const emptyMo = () => ({ totalTasks: 0, pos: 0, sb: 0, khqr: 0, mv: 0, cc: 0 });
+    const currMo = emptyMo();
+    const prevMo = emptyMo();
+    for (const ms of monthlyStaffSrc) {
+      if (ms.month !== targetYm && ms.month !== prevYm) continue;
+      const dir = ppDirectoryScope.resolveKpiStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+      if (!dir) continue;
+      if (branchScopedId && dir.branchId !== branchScopedId) continue;
+      const pts = computeKpiPoints(ms, ruleMap);
+      const dst = ms.month === targetYm ? currMo : prevMo;
+      dst.totalTasks += pts.totalTasks;
+      dst.pos += pts.posTasks;
+      dst.sb += pts.sbTasks;
+      dst.khqr += pts.khqrTasks;
+      dst.mv += pts.mvTasks;
+      dst.cc += pts.ccTasks;
+    }
+
+    // For DATE mode, compare selected date(s) daily average against last month's working-day average
+    const countWorkDaysInYm = (ym: string) => {
+      const [yStr, mStr] = ym.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      if (!y || !m) return 21;
+      const daysInMo = new Date(y, m, 0).getDate();
+      let wd = 0;
+      for (let d = 1; d <= daysInMo; d++) {
+        const ymd = `${ym}-${String(d).padStart(2, '0')}`;
+        if (!isWeekendDay(ymd) && !getCambodiaHoliday(ymd)) wd += 1;
+      }
+      return Math.max(1, wd);
+    };
+    const dateRangeDays =
+      viewMode === 'DATE' && range.fromYmd && range.toYmd
+        ? Math.max(1, diffDaysYmd(range.fromYmd, range.toYmd) + 1)
+        : 1;
+    const prevDiv = viewMode === 'DATE' ? countWorkDaysInYm(prevYm) : 1;
+    const currDiv = viewMode === 'DATE' ? dateRangeDays : 1;
+
+    const momCmp = (monthCurr: number, allCurr: number, prevTotal: number) => ({
+      current: (viewMode === 'ALL' ? allCurr : monthCurr) / currDiv,
+      previous: prevTotal / prevDiv,
+      prevLabel,
+    });
+
+    const buckets = monthlyInstallComparison.allBuckets || [];
+    const currInstBucket = buckets.find((b) => b.key === targetYm);
+    const prevInstBucket = buckets.find((b) => b.key === prevYm);
+    const prevDeployTotal = prevInstBucket ? prevInstBucket.pos + prevInstBucket.sb : prevMo.pos + prevMo.sb;
+    const currDeployAll = currInstBucket ? currInstBucket.pos + currInstBucket.sb : currMo.pos + currMo.sb;
+
     // Approval Queue: trailing 6-month pending installation backlog trajectory (falls back to current queue total)
-    const pendingHistVals = (monthlyInstallComparison.allBuckets || [])
-      .slice(-6)
-      .map((b) => b.pendingPos + b.pendingSb);
+    const pendingHistVals = buckets.slice(-6).map((b) => b.pendingPos + b.pendingSb);
     const hasPendingHist = pendingHistVals.some((v) => v > 0);
     const queueVals = hasPendingHist ? pendingHistVals : [queues.total, queues.total];
+    const queueComparison =
+      prevInstBucket && (prevInstBucket.pendingPos + prevInstBucket.pendingSb > 0 || (currInstBucket && currInstBucket.pendingPos + currInstBucket.pendingSb > 0))
+        ? {
+            current: currInstBucket ? currInstBucket.pendingPos + currInstBucket.pendingSb : queues.total,
+            previous: prevInstBucket.pendingPos + prevInstBucket.pendingSb,
+            prevLabel: fmtMonthLabel(prevYm),
+          }
+        : undefined;
 
     return {
-      tasks: analyzeSparkTrend(tasksVals, { isLight, unitLabel: 'field tasks' }),
-      deployments: analyzeSparkTrend(deploymentVals, { isLight, unitLabel: 'hardware ops' }),
+      tasks: analyzeSparkTrend(tasksVals, {
+        isLight,
+        unitLabel: 'field tasks',
+        comparison: momCmp(channelActivity.totalTasks, currMo.totalTasks, prevMo.totalTasks),
+      }),
+      deployments: analyzeSparkTrend(deploymentVals, {
+        isLight,
+        unitLabel: 'deployments',
+        comparison: momCmp(deploymentSummary.total, currDeployAll, prevDeployTotal),
+      }),
       queue: analyzeSparkTrend(queueVals, {
         invertSentiment: true,
         isLight,
         unitLabel: 'approval queue',
         negativeHex: isLight ? '#d97706' : '#fbbf24',
+        comparison: queueComparison,
       }),
       channels: {
-        pos: analyzeSparkTrend(sparkDays.map((p) => p.pos), { isLight, unitLabel: 'POS tasks' }),
-        sb: analyzeSparkTrend(sparkDays.map((p) => p.sb), { isLight, unitLabel: 'Sound Box tasks' }),
-        khqr: analyzeSparkTrend(sparkDays.map((p) => p.khqr), { isLight, unitLabel: 'KHQR tasks' }),
-        mv: analyzeSparkTrend(sparkDays.map((p) => p.mv), { isLight, unitLabel: 'merchant visits' }),
-        cc: analyzeSparkTrend(sparkDays.map((p) => p.cc), { isLight, unitLabel: 'credit cards' }),
+        pos: analyzeSparkTrend(sparkDays.map((p) => p.pos), {
+          isLight,
+          unitLabel: 'POS tasks',
+          comparison: momCmp(channelActivity.posCount, currMo.pos, prevMo.pos),
+        }),
+        sb: analyzeSparkTrend(sparkDays.map((p) => p.sb), {
+          isLight,
+          unitLabel: 'Sound Box tasks',
+          comparison: momCmp(channelActivity.sbCount, currMo.sb, prevMo.sb),
+        }),
+        khqr: analyzeSparkTrend(sparkDays.map((p) => p.khqr), {
+          isLight,
+          unitLabel: 'KHQR tasks',
+          comparison: momCmp(channelActivity.khqrCount, currMo.khqr, prevMo.khqr),
+        }),
+        mv: analyzeSparkTrend(sparkDays.map((p) => p.mv), {
+          isLight,
+          unitLabel: 'merchant visits',
+          comparison: momCmp(channelActivity.mvCount, currMo.mv, prevMo.mv),
+        }),
+        cc: analyzeSparkTrend(sparkDays.map((p) => p.cc), {
+          isLight,
+          unitLabel: 'credit cards',
+          comparison: momCmp(channelActivity.ccCount, currMo.cc, prevMo.cc),
+        }),
       },
     };
-  }, [velocitySeries, kpiData?.dailyStaff, range.toYmd, today, ppDirectoryScope, branchScopedId, monthlyInstallComparison.allBuckets, queues.total, isLight]);
+  }, [
+    velocitySeries,
+    kpiData?.dailyStaff,
+    kpiData?.monthlyStaff,
+    viewMode,
+    activeMonth,
+    currentMonth,
+    range.fromYmd,
+    range.toYmd,
+    today,
+    ppDirectoryScope,
+    branchScopedId,
+    ruleMap,
+    channelActivity.totalTasks,
+    channelActivity.posCount,
+    channelActivity.sbCount,
+    channelActivity.khqrCount,
+    channelActivity.mvCount,
+    channelActivity.ccCount,
+    deploymentSummary.total,
+    monthlyInstallComparison.allBuckets,
+    queues.total,
+    isLight,
+  ]);
 
   const effDateFrom = range.fromYmd || today;
   const effDateTo = range.toYmd || effDateFrom;
@@ -3430,6 +3572,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   ) : (
                     <span
                       data-kpi-delta="tasks"
+                      title={kpiSparklines.tasks.tooltip}
                       className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.tasks.colorHex,
@@ -3498,6 +3641,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   ) : (
                     <span
                       data-kpi-delta="deployments"
+                      title={kpiSparklines.deployments.tooltip}
                       className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.deployments.colorHex,
@@ -3592,6 +3736,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   ) : (
                     <span
                       data-kpi-delta="queue"
+                      title={kpiSparklines.queue.tooltip}
                       className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none"
                       style={{
                         color: kpiSparklines.queue.colorHex,
@@ -3735,6 +3880,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                       ) : (
                         <span
                           data-kpi-delta={`mix-${activeMix.id}`}
+                          title={mixSpark.tooltip}
                           className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-[2px] rounded-full text-[10px] font-figure font-bold leading-none transition-colors duration-200"
                           style={{
                             color: mixSpark.colorHex,

@@ -18,6 +18,7 @@ import { ClearFiltersButton } from './ClearFiltersButton';
 import { ExportCsvButton } from './ExportCsvButton';
 import { downloadCsv } from '../utils/exportCsv';
 import { getHoSupportSet, getManagementExemptSet, isStaffManagementExempt, KPI_MANAGEMENT_EXEMPT_EVENT, loadManagementList, watchManagementList } from '../utils/kpiManagementUtils';
+import { fetchTeamLeads } from '../services/kpiTeamLeadService';
 import { getCachedStaff, loadStaff, onStaffList } from '../services/staffCache';
 import type { StaffAccount } from '../services/supabaseService';
 import { normalizeStaffName } from '../utils/staffUtils';
@@ -1120,7 +1121,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [monthlySortDir, setMonthlySortDir] = useState<'asc' | 'desc'>('desc');
   const [monthlyMatrixYear, setMonthlyMatrixYear] = useState<string>(() => todayPP().slice(0, 4));
   
-  const [staffLevelFilter, setStaffLevelFilter] = useState<'all' | 'field' | 'management'>('all');
+  const [staffLevelFilter, setStaffLevelFilter] = useState<'all' | 'field' | 'ho_support' | 'team_lead' | 'management'>('all');
   const [statusFilter, setStatusFilter] = useState<'ALL' | KpiRating>('ALL');
   const [dailyMatrixMonth, setDailyMatrixMonth] = useState<string>(() => {
     const now = new Date();
@@ -1164,6 +1165,29 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const exemptSet = useMemo(() => getManagementExemptSet(), [exemptVersion]);
   // (28 Nov 2026) HO Support (Staff Directory -> KPI level): full target, shown as "HO Support"
   const hoSet = useMemo(() => getHoSupportSet(), [exemptVersion]);
+  // Active Team Leads (Staff Directory -> KPI role -> Team lead)
+  const [teamLeadSet, setTeamLeadSet] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    const loadTls = async () => {
+      try {
+        const rows = await fetchTeamLeads();
+        if (!alive) return;
+        const next = new Set<string>();
+        rows.forEach((t) => {
+          if (t.active === false) return;
+          if (t.staffId) next.add(t.staffId.trim().toLowerCase());
+          if (t.staffName) next.add(t.staffName.trim().toLowerCase());
+        });
+        setTeamLeadSet(next);
+      } catch {
+        // Non-admin or migration not applied yet: leave empty cleanly
+      }
+    };
+    void loadTls();
+    const unsub = onPortalSync(['kpi', 'staff'], () => { void loadTls(); });
+    return () => { alive = false; unsub(); };
+  }, []);
 
   const handleViewChange = useCallback((newView: KpiView) => {
     setSelectedCard(null);
@@ -1632,10 +1656,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
     }
 
-    // Supplement management staff from active Phnom Penh Staff Directory so management tier stays represented
+    // Supplement management, HO Support, and Team Lead staff from active Phnom Penh Staff Directory so each role filter stays represented
     const managementRosterExtras: RawStaffRow[] = [];
     ppDirectoryScope.members.forEach((m) => {
-      if (!m.isManagement) return;
+      const mIsHo = isStaffManagementExempt(m.empId, m.name, hoSet);
+      const mIsTl = isStaffManagementExempt(m.empId, m.name, teamLeadSet);
+      if (!m.isManagement && !mIsHo && !mIsTl) return;
       const empId = m.empId || '';
       const nameLower = (m.name || '').toLowerCase();
       if ((!empId || !existingStaffIds.has(empId)) && (!nameLower || !existingStaffNames.has(nameLower))) {
@@ -1664,7 +1690,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       .map((s) => {
         const meta = staffMetaMap.get(s.staffId) || staffMetaMap.get(s.staffName.toLowerCase());
         const isManagement = meta?.isManagement ?? isStaffManagementExempt(s.staffId, s.staffName, exemptSet);
-        const position = meta?.position || (isManagement ? 'Management' : 'MS Officer');
+        const isHoSupport = !isManagement && isStaffManagementExempt(s.staffId, s.staffName, hoSet);
+        const isTeamLead = isStaffManagementExempt(s.staffId, s.staffName, teamLeadSet);
+        const position = meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : 'MS Officer');
 
         const pts = computeKpiPoints(s, ruleMap, SPLIT_BOOTH);
         const canonicalBranchName = branchNameMap.get(s.branchId) || s.branchName || s.branchId;
@@ -1675,17 +1703,19 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ...s,
           position,
           isManagement,
+          isHoSupport,
+          isTeamLead,
           branchName: canonicalBranchName,
           isPP: true,
           ...pts,
           qualityPct,
         };
       })
-      // Keep active field staff OR management level staff (to keep room for management level!)
-      .filter((s) => s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0 || s.isManagement);
+      // Keep active field staff OR management / HO Support / Team Lead staff
+      .filter((s) => s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0 || s.isManagement || s.isHoSupport || s.isTeamLead);
 
-    // Calculate benchmark exclusively on field staff so management does not distort targets
-    const fieldStaff = base.filter((s) => !s.isManagement);
+    // Calculate benchmark exclusively on active field staff so management or zero-task supplemented roles do not distort targets
+    const fieldStaff = base.filter((s) => !s.isManagement && (s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0));
     const totalFieldStaff = fieldStaff.length;
     const avgPts = totalFieldStaff > 0 ? fieldStaff.reduce((acc, s) => acc + s.totalPoints, 0) / totalFieldStaff : 0;
     const rawTargetHit = fieldStaff.filter((s) => s.totalPoints >= activeTargets.staff).length;
@@ -1721,7 +1751,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (a.isManagement !== b.isManagement) return a.isManagement ? 1 : -1;
         return a.staffName.localeCompare(b.staffName);
       });
-  }, [data, ruleMap, branchNameMap, activeTargets.staff, ppDirectoryScope, staffMetaMap, exemptSet, pacingInfo]);
+  }, [data, ruleMap, branchNameMap, activeTargets.staff, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, teamLeadSet, pacingInfo]);
 
   const branchRows = useMemo(() => {
     const map = new Map<string, {
@@ -2079,7 +2109,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const q = deferredQuery.trim().toLowerCase();
     const list = enrichedStaff.filter((s) => {
       if (!isAdmin && userBranchId && s.branchId !== userBranchId) return false;
-      if (staffLevelFilter === 'field' && s.isManagement) return false;
+      if (staffLevelFilter === 'field' && (s.isManagement || s.isHoSupport)) return false;
+      if (staffLevelFilter === 'ho_support' && !s.isHoSupport) return false;
+      if (staffLevelFilter === 'team_lead' && !s.isTeamLead) return false;
       if (staffLevelFilter === 'management' && !s.isManagement) return false;
       if (branchFilter && s.branchId !== branchFilter) return false;
       if (categoryFilter === 'POS Terminal' && s.posTasks === 0) return false;
@@ -3293,6 +3325,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     branchId: string;
     branchName: string;
     isManagement: boolean;
+    isHoSupport?: boolean;
+    isTeamLead?: boolean;
     staffCount: number;
     kpiStaffCount: number;
     cells: MonthlyCellData[];
@@ -3319,7 +3353,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       allStaffRows: [] as MonthlyMatrixRow[],
       staffRows: [] as MonthlyMatrixRow[],
       branchRows: [] as MonthlyMatrixRow[],
-      levelCounts: { all: 0, field: 0, management: 0 },
+      levelCounts: { all: 0, field: 0, hoSupport: 0, teamLead: 0, management: 0 },
     };
     if (!data || !isMonthlySubView) return emptyRes;
 
@@ -3332,6 +3366,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       branchName: string;
       position: string;
       isManagement: boolean;
+      isHoSupport: boolean;
+      isTeamLead: boolean;
       byMonth: Map<string, KpiRawCounts>;
     }>();
 
@@ -3349,7 +3385,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (!entry) {
         const meta = staffMetaMap.get(empIdRaw) || staffMetaMap.get(nameRaw.toLowerCase());
         const isManagement = isMgtOverride ?? meta?.isManagement ?? isStaffManagementExempt(empIdRaw, nameRaw, exemptSet);
-        const position = positionRaw || meta?.position || (isManagement ? 'Management' : 'MS Officer');
+        const isHoSupport = !isManagement && isStaffManagementExempt(empIdRaw, nameRaw, hoSet);
+        const isTeamLead = isStaffManagementExempt(empIdRaw, nameRaw, teamLeadSet);
+        const position = positionRaw || meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : 'MS Officer');
         const branchId = branchIdRaw || 'UNASSIGNED';
         entry = {
           staffId: empIdRaw,
@@ -3358,6 +3396,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           branchName: branchNameMap.get(branchId) || branchNameRaw || branchId,
           position,
           isManagement,
+          isHoSupport,
+          isTeamLead,
           byMonth: new Map(),
         };
         staffBuckets.set(key, entry);
@@ -3516,6 +3556,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         branchId: s.branchId,
         branchName: s.branchName,
         isManagement: s.isManagement,
+        isHoSupport: s.isHoSupport,
+        isTeamLead: s.isTeamLead,
         staffCount: 1,
         kpiStaffCount: s.isManagement ? 0 : 1,
         cells,
@@ -3536,12 +3578,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
     const levelCounts = {
       all: builtStaffAll.length,
-      field: builtStaffAll.filter((s) => !s.isManagement).length,
+      field: builtStaffAll.filter((s) => !s.isManagement && !s.isHoSupport).length,
+      hoSupport: builtStaffAll.filter((s) => s.isHoSupport).length,
+      teamLead: builtStaffAll.filter((s) => s.isTeamLead).length,
       management: builtStaffAll.filter((s) => s.isManagement).length,
     };
 
     const staffRows = builtStaffAll.filter((s) => {
-      if (staffLevelFilter === 'field' && s.isManagement) return false;
+      if (staffLevelFilter === 'field' && (s.isManagement || s.isHoSupport)) return false;
+      if (staffLevelFilter === 'ho_support' && !s.isHoSupport) return false;
+      if (staffLevelFilter === 'team_lead' && !s.isTeamLead) return false;
       if (staffLevelFilter === 'management' && !s.isManagement) return false;
       return true;
     });
@@ -3646,6 +3692,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     ppDirectoryScope,
     staffMetaMap,
     exemptSet,
+    hoSet,
+    teamLeadSet,
     branchNameMap,
     branches,
     isAdmin,
@@ -6727,73 +6775,54 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       ? enrichedStaff
                       : enrichedStaff.filter((s) => getTaskMetric(s, taskFilter, ruleMap).count > 0);
                     const allLvlCount = isMon ? monthlyMatrixData.levelCounts.all : taskScopedStaff.length;
-                    const fldLvlCount = isMon ? monthlyMatrixData.levelCounts.field : taskScopedStaff.filter((s) => !s.isManagement).length;
+                    const fldLvlCount = isMon ? monthlyMatrixData.levelCounts.field : taskScopedStaff.filter((s) => !s.isManagement && !s.isHoSupport).length;
+                    const hoLvlCount = isMon ? monthlyMatrixData.levelCounts.hoSupport : taskScopedStaff.filter((s) => s.isHoSupport).length;
+                    const tlLvlCount = isMon ? monthlyMatrixData.levelCounts.teamLead : taskScopedStaff.filter((s) => s.isTeamLead).length;
                     const mgtLvlCount = isMon ? monthlyMatrixData.levelCounts.management : taskScopedStaff.filter((s) => s.isManagement).length;
+                    const levelTabs: Array<{
+                      id: 'all' | 'field' | 'ho_support' | 'team_lead' | 'management';
+                      label: string;
+                      count: number;
+                      dotCls: string;
+                      title?: string;
+                    }> = [
+                      { id: 'all', label: 'All', count: allLvlCount, dotCls: 'bg-[#004e75]' },
+                      { id: 'field', label: 'Field Officers', count: fldLvlCount, dotCls: 'bg-emerald-500', title: 'Frontline branch field officers' },
+                      { id: 'ho_support', label: 'HO Support', count: hoLvlCount, dotCls: 'bg-teal-500', title: 'Head Office support staff (set in Staff Directory)' },
+                      { id: 'team_lead', label: 'Team Lead', count: tlLvlCount, dotCls: 'bg-sky-600', title: 'Active Team Leads overseeing branch KPIs' },
+                      { id: 'management', label: 'Management', count: mgtLvlCount, dotCls: 'bg-slate-500', title: 'Management level staff exempt from field KPI targets' },
+                    ];
                     return (
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-500 font-medium">Level:</span>
-                      <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs`} role="tablist" aria-label="Staff level filter">
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={staffLevelFilter === 'all'}
-                          onClick={() => startMatrixTransition(() => setStaffLevelFilter('all'))}
-                          className={`relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                            staffLevelFilter === 'all' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                          }`}
-                        >
-                          {staffLevelFilter === 'all' && (
-                            <PillMotion
-                              layoutId="kpi-staff-level-pill"
-                              aria-hidden
-                              transition={SPRING}
-                              className={CAPSULE_PILL_CLS}
-                            />
-                          )}
-                          <span className="w-2 h-2 rounded-full relative z-10 shrink-0 bg-[#004e75]" aria-hidden />
-                          <span className="relative z-10">All ({allLvlCount})</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={staffLevelFilter === 'field'}
-                          onClick={() => startMatrixTransition(() => setStaffLevelFilter('field'))}
-                          className={`relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                            staffLevelFilter === 'field' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                          }`}
-                        >
-                          {staffLevelFilter === 'field' && (
-                            <PillMotion
-                              layoutId="kpi-staff-level-pill"
-                              aria-hidden
-                              transition={SPRING}
-                              className={CAPSULE_PILL_CLS}
-                            />
-                          )}
-                          <span className="w-2 h-2 rounded-full relative z-10 shrink-0 bg-emerald-500" aria-hidden />
-                          <span className="relative z-10">Field Officers ({fldLvlCount})</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={staffLevelFilter === 'management'}
-                          onClick={() => startMatrixTransition(() => setStaffLevelFilter('management'))}
-                          className={`relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                            staffLevelFilter === 'management' ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                          }`}
-                          title="Management level staff (Branch Managers, Supervisors, Team Leads, Admins) who oversee operations and are exempt from field KPIs"
-                        >
-                          {staffLevelFilter === 'management' && (
-                            <PillMotion
-                              layoutId="kpi-staff-level-pill"
-                              aria-hidden
-                              transition={SPRING}
-                              className={CAPSULE_PILL_CLS}
-                            />
-                          )}
-                          <span className="w-2 h-2 rounded-full relative z-10 shrink-0 bg-slate-500" aria-hidden />
-                          <span className="relative z-10">Management ({mgtLvlCount})</span>
-                        </button>
+                      <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs flex-wrap`} role="tablist" aria-label="Staff level filter">
+                        {levelTabs.map((t) => {
+                          const active = staffLevelFilter === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              title={t.title}
+                              onClick={() => startMatrixTransition(() => setStaffLevelFilter(t.id))}
+                              className={`relative px-2.5 py-1 rounded-full text-[11px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                                active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                              }`}
+                            >
+                              {active && (
+                                <PillMotion
+                                  layoutId="kpi-staff-level-pill"
+                                  aria-hidden
+                                  transition={SPRING}
+                                  className={CAPSULE_PILL_CLS}
+                                />
+                              )}
+                              <span className={`w-2 h-2 rounded-full relative z-10 shrink-0 ${t.dotCls}`} aria-hidden />
+                              <span className="relative z-10">{t.label} ({t.count})</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                     );
