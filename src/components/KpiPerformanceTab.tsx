@@ -6,7 +6,7 @@ import {
   Trophy, BarChart3, Building2, Users, Calendar, Layers, Award, Search, RefreshCw, Loader2,
   ChevronDown, ChevronLeft, ChevronRight, Cpu, Volume2, QrCode, CreditCard, TrendingUp, TrendingDown, Target,
   Sun, CheckSquare, Diamond, X, ArrowUpDown, ArrowUp, ArrowDown, ShieldCheck,
-  ClipboardList, List, MapPin, Tent,
+  ClipboardList, List, MapPin, Tent, GripVertical,
 } from 'lucide-react';
 import {
   Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ComposedChart, ReferenceArea,
@@ -108,6 +108,30 @@ const formatSubCatSharePct = (v: number): string =>
   v >= 1 ? `${Math.round(v)}%` : v > 0 ? `${v.toFixed(1)}%` : '0%';
 
 const STAFF_LOCATION_KEY = 'staff_locations_map_v1';
+const KPI_CAT_CARDS_ORDER_KEY = 'kpi_category_cards_order_v1';
+const DEFAULT_KPI_CAT_ORDER: KpiViewCategory[] = [
+  'KHQR',
+  'Sound Box',
+  'Credit Card',
+  'POS Terminal',
+  'Merchant Visit',
+];
+
+function loadKpiCatOrder(): KpiViewCategory[] {
+  try {
+    const raw = localStorage.getItem(KPI_CAT_CARDS_ORDER_KEY);
+    if (!raw) return DEFAULT_KPI_CAT_ORDER;
+    const parsed = JSON.parse(raw);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === DEFAULT_KPI_CAT_ORDER.length &&
+      DEFAULT_KPI_CAT_ORDER.every((c) => parsed.includes(c))
+    ) {
+      return parsed as KpiViewCategory[];
+    }
+  } catch { /* ignore */ }
+  return DEFAULT_KPI_CAT_ORDER;
+}
 
 function loadLocationOverrides(): Record<string, string> {
   try {
@@ -1101,6 +1125,23 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [openBranch, setOpenBranch] = useState<string | null>(null);
   const [openStaff, setOpenStaff] = useState<string | null>(null);
   const [showSubCategories, setShowSubCategories] = useState(false);
+  const [catCardOrder, setCatCardOrder] = useState<KpiViewCategory[]>(loadKpiCatOrder);
+  const [draggingCat, setDraggingCat] = useState<KpiViewCategory | null>(null);
+  const didDragCatRef = useRef(false);
+
+  const moveCatCard = useCallback((fromCat: KpiViewCategory, toCat: KpiViewCategory) => {
+    if (fromCat === toCat) return;
+    setCatCardOrder((prev) => {
+      const fromIdx = prev.indexOf(fromCat);
+      const toIdx = prev.indexOf(toCat);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      try { localStorage.setItem(KPI_CAT_CARDS_ORDER_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
   const [subCatSearch, setSubCatSearch] = useState('');
   const [subCatActiveOnly, setSubCatActiveOnly] = useState(true);
   const [subCatRankBy, setSubCatRankBy] = useState<'points' | 'tasks'>('points');
@@ -5141,7 +5182,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 <h3 className="text-sm font-bold text-slate-900">
                   {isTaskMode ? 'KPI Types & Task Breakdown' : 'KPI Types & Point Breakdown'}
                 </h3>
-                <p className="text-[11.5px] text-slate-500 font-medium">Breakdown across all field channels · click a category to filter</p>
+                <p className="text-[11.5px] text-slate-500 font-medium">Breakdown across all field channels · click to filter · drag cards to reorder</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -5158,65 +5199,111 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
           <div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
-              {([
-                { cat: 'KHQR' as KpiViewCategory, tasks: totals.khqrTasks, pts: totals.khqrPoints, extra: `${fmtInt(totals.raw.khqrInstall)} new · ${fmtInt(totals.raw.khqrReplace)} replaced · ${fmtInt(totals.khqrMaterials)} QR items` },
-                { cat: 'Sound Box' as KpiViewCategory, tasks: totals.sbTasks, pts: totals.sbPoints, extra: `${fmtInt(totals.raw.sbInstall)} install · ${fmtInt(Number(totals.raw.extra?.['SB_MAINTENANCE']) || 0)} maint · ${fmtInt(totals.raw.sbMaint)} op. support` },
-                { cat: 'Credit Card' as KpiViewCategory, tasks: totals.ccTasks, pts: totals.ccPoints, extra: `${fmtInt(totals.raw.ccPrimary)} primary · ${fmtInt(totals.raw.ccSupp)} supplementary` },
-                { cat: 'POS Terminal' as KpiViewCategory, tasks: totals.posTasks, pts: totals.posPoints, extra: `${fmtInt(totals.raw.posInstall)} install · ${fmtInt(totals.raw.posReplace)} swap · ${fmtInt(Number(totals.raw.extra?.['POS_MAINT']) || Number(totals.raw.posMaint) || 0)} op. support` },
-                { cat: 'Merchant Visit' as KpiViewCategory, tasks: totals.mvTasks, pts: totals.mvPoints, extra: `${fmtInt(totals.mvTasks)} field visits logged` },
-              ]).map((item) => {
-                const volShare = totals.totalTasks > 0 ? Math.round((item.tasks / totals.totalTasks) * 100) : 0;
-                const ptShare = totals.totalPoints > 0 ? Math.round((item.pts / totals.totalPoints) * 100) : 0;
-                const style = CAT_COLORS[item.cat];
-                const Icon = style.Icon;
-                const activeFilter = categoryFilter === item.cat;
-                return (
-                  <button
-                    key={item.cat}
-                    type="button"
-                    onClick={() => {
-                      handleCategoryChange(categoryFilter === item.cat ? 'ALL' : item.cat);
-                      setShowSubCategories(true);
-                    }}
-                    className={`text-left rounded-2xl border p-4 transition-all cursor-pointer shadow-2xs hover:shadow-md hover:-translate-y-0.5 bg-white ${
-                      activeFilter ? 'border-[#1e5b88] ring-2 ring-sky-100' : 'border-slate-200/90 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border ${style.badge}`}>
-                        <Icon className="w-3.5 h-3.5" /> {item.cat}
-                      </span>
-                      <span className="font-figure text-xl font-bold text-slate-900 tabular-nums">
-                        {isTaskMode ? (
-                          <>{fmtInt(item.tasks)} <span className="text-xs font-medium text-slate-600">tasks</span></>
-                        ) : (
-                          <>{fmtPts(item.pts)} <span className="text-xs font-medium text-slate-600">pts</span></>
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex items-start justify-between gap-2 my-2.5 text-xs">
-                      <div className="text-left min-w-0">
-                        <div className="text-[11px] font-medium text-slate-600">Task volume</div>
-                        <div className="font-semibold text-slate-900 tabular-nums mt-0.5">{fmtInt(item.tasks)} <span className="font-normal text-slate-600">({volShare}%)</span></div>
-                      </div>
-                      <div className="text-right min-w-0">
-                        <div className="text-[11px] font-medium text-slate-600">{isTaskMode ? 'Points earned' : 'Point share'}</div>
-                        <div className="font-semibold text-slate-900 tabular-nums mt-0.5">
-                          {isTaskMode ? (
-                            <>{fmtPts(item.pts)} <span className="font-normal text-slate-600">pts ({ptShare}%)</span></>
-                          ) : (
-                            <>{ptShare}% <span className="font-normal text-slate-600">of total</span></>
-                          )}
+              {(() => {
+                const catDataMap: Record<string, { cat: KpiViewCategory; tasks: number; pts: number; extra: string }> = {
+                  KHQR: { cat: 'KHQR', tasks: totals.khqrTasks, pts: totals.khqrPoints, extra: `${fmtInt(totals.raw.khqrInstall)} new · ${fmtInt(totals.raw.khqrReplace)} replaced · ${fmtInt(totals.khqrMaterials)} QR items` },
+                  'Sound Box': { cat: 'Sound Box', tasks: totals.sbTasks, pts: totals.sbPoints, extra: `${fmtInt(totals.raw.sbInstall)} install · ${fmtInt(Number(totals.raw.extra?.['SB_MAINTENANCE']) || 0)} maint · ${fmtInt(totals.raw.sbMaint)} op. support` },
+                  'Credit Card': { cat: 'Credit Card', tasks: totals.ccTasks, pts: totals.ccPoints, extra: `${fmtInt(totals.raw.ccPrimary)} primary · ${fmtInt(totals.raw.ccSupp)} supplementary` },
+                  'POS Terminal': { cat: 'POS Terminal', tasks: totals.posTasks, pts: totals.posPoints, extra: `${fmtInt(totals.raw.posInstall)} install · ${fmtInt(totals.raw.posReplace)} swap · ${fmtInt(Number(totals.raw.extra?.['POS_MAINT']) || Number(totals.raw.posMaint) || 0)} op. support` },
+                  'Merchant Visit': { cat: 'Merchant Visit', tasks: totals.mvTasks, pts: totals.mvPoints, extra: `${fmtInt(totals.mvTasks)} field visits logged` },
+                };
+                return catCardOrder.map((catKey) => {
+                  const item = catDataMap[catKey];
+                  if (!item) return null;
+                  const volShare = totals.totalTasks > 0 ? Math.round((item.tasks / totals.totalTasks) * 100) : 0;
+                  const ptShare = totals.totalPoints > 0 ? Math.round((item.pts / totals.totalPoints) * 100) : 0;
+                  const style = CAT_COLORS[item.cat];
+                  const Icon = style.Icon;
+                  const activeFilter = categoryFilter === item.cat;
+                  const isDragging = draggingCat === item.cat;
+                  return (
+                    <motion.div
+                      key={item.cat}
+                      layout
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="min-w-0"
+                    >
+                      <div
+                        draggable
+                        onDragStart={(e) => {
+                          didDragCatRef.current = true;
+                          setDraggingCat(item.cat);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', item.cat);
+                        }}
+                        onDragEnter={(e) => {
+                          e.preventDefault();
+                          if (draggingCat && draggingCat !== item.cat) {
+                            moveCatCard(draggingCat, item.cat);
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDraggingCat(null);
+                          window.setTimeout(() => { didDragCatRef.current = false; }, 0);
+                        }}
+                        className="h-full"
+                      >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (didDragCatRef.current) return;
+                          handleCategoryChange(categoryFilter === item.cat ? 'ALL' : item.cat);
+                          setShowSubCategories(true);
+                        }}
+                        title="Click to filter · Drag to reorder"
+                        className={`group w-full h-full text-left rounded-2xl border p-4 transition-all cursor-grab active:cursor-grabbing shadow-2xs hover:shadow-md hover:-translate-y-0.5 bg-white ${
+                          isDragging
+                            ? 'opacity-50 scale-[0.98] border-dashed border-[#002F4A]/50 ring-2 ring-[#002F4A]/15'
+                            : activeFilter
+                              ? 'border-[#1e5b88] ring-2 ring-sky-100'
+                              : 'border-slate-200/90 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0 -ml-1" aria-hidden />
+                            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border ${style.badge}`}>
+                              <Icon className="w-3.5 h-3.5" /> {item.cat}
+                            </span>
+                          </span>
+                          <span className="font-figure text-xl font-bold text-slate-900 tabular-nums shrink-0">
+                            {isTaskMode ? (
+                              <>{fmtInt(item.tasks)} <span className="text-xs font-medium text-slate-600">tasks</span></>
+                            ) : (
+                              <>{fmtPts(item.pts)} <span className="text-xs font-medium text-slate-600">pts</span></>
+                            )}
+                          </span>
                         </div>
+                        <div className="flex items-start justify-between gap-2 my-2.5 text-xs">
+                          <div className="text-left min-w-0">
+                            <div className="text-[11px] font-medium text-slate-600">Task volume</div>
+                            <div className="font-semibold text-slate-900 tabular-nums mt-0.5">{fmtInt(item.tasks)} <span className="font-normal text-slate-600">({volShare}%)</span></div>
+                          </div>
+                          <div className="text-right min-w-0">
+                            <div className="text-[11px] font-medium text-slate-600">{isTaskMode ? 'Points earned' : 'Point share'}</div>
+                            <div className="font-semibold text-slate-900 tabular-nums mt-0.5">
+                              {isTaskMode ? (
+                                <>{fmtPts(item.pts)} <span className="font-normal text-slate-600">pts ({ptShare}%)</span></>
+                              ) : (
+                                <>{ptShare}% <span className="font-normal text-slate-600">of total</span></>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-2.5">
+                          <div className={`h-full rounded-full transition-all duration-300 ${style.bar}`} style={{ width: `${Math.max(4, isTaskMode ? volShare : ptShare)}%` }} />
+                        </div>
+                        <div className="pt-2 border-t border-slate-100 text-[11.5px] font-medium text-slate-700 truncate">{item.extra}</div>
+                      </button>
                       </div>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mb-2.5">
-                      <div className={`h-full rounded-full transition-all duration-300 ${style.bar}`} style={{ width: `${Math.max(4, isTaskMode ? volShare : ptShare)}%` }} />
-                    </div>
-                    <div className="pt-2 border-t border-slate-100 text-[11.5px] font-medium text-slate-700 truncate">{item.extra}</div>
-                  </button>
-                );
-              })}
+                    </motion.div>
+                  );
+                });
+              })()}
             </div>
 
             <AnimatePresence initial={false}>
