@@ -30,7 +30,7 @@ const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = 
 const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
-  MANAGEMENT: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  MANAGEMENT: 'bg-slate-100 text-slate-700 border-slate-300/90',
 };
 const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, BRANCH_STAFF: 2 };
 const idKey = (x: string) => String(x || '').trim().toLowerCase();
@@ -627,7 +627,7 @@ export const StaffAccountsTab: React.FC<{
             </div>
           </div>
           {isAdmin && (
-            <div className="flex flex-col gap-2.5 p-3.5 rounded-2xl border border-indigo-200/80 bg-indigo-50/30" data-staff-kpi-role>
+            <div className="flex flex-col gap-2.5 p-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/70" data-staff-kpi-role>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800">KPI role</span>
                 <span className="text-[10.5px] text-slate-500">Used by the KPI page and the Merchant Visit app (Staff ID {form.emp_id.trim() || '—'})</span>

@@ -6791,7 +6791,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               className={CAPSULE_PILL_CLS}
                             />
                           )}
-                          <span className="w-2 h-2 rounded-full relative z-10 shrink-0 bg-amber-500" aria-hidden />
+                          <span className="w-2 h-2 rounded-full relative z-10 shrink-0 bg-slate-500" aria-hidden />
                           <span className="relative z-10">Management ({mgtLvlCount})</span>
                         </button>
                       </div>
@@ -6981,11 +6981,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         title={`${row.name}${row.id ? ` (${row.id})` : ''}${row.subLabel ? ` · ${row.subLabel}` : ''}${row.branchName ? ` · ${cleanBranchName(row.branchName)}` : ''}`}
                                       >
                                         <span className="flex items-center gap-1.5 min-w-0">
-                                          {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden />}
+                                          {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />}
                                           <span className="truncate font-medium text-slate-900 leading-snug">{row.name}</span>
                                         </span>
                                         {row.subLabel && (
-                                          <span className={`block text-[11px] truncate leading-tight mt-0.5 ${row.isManagement ? 'text-indigo-600 font-medium' : 'text-slate-500'}`}>
+                                          <span className={`block text-[11px] truncate leading-tight mt-0.5 ${row.isManagement ? 'text-slate-600 font-medium' : 'text-slate-500'}`}>
                                             {row.subLabel}
                                           </span>
                                         )}
@@ -7032,7 +7032,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                           <span
                                             className={`text-[11.5px] font-figure tabular-nums ${
                                               row.isManagement
-                                                ? 'text-indigo-700 font-medium'
+                                                ? 'text-slate-600 font-medium'
                                                 : paceRatio >= 100
                                                 ? 'text-[#1d5c55] font-semibold'
                                                 : paceRatio >= 70
@@ -7080,8 +7080,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     title={row.isManagement ? 'Exempt from field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
                                   >
                                     {row.isManagement ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80">
-                                        <ShieldCheck className="w-2.5 h-2.5 text-indigo-600 shrink-0" aria-hidden />
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
+                                        <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
                                         <span>Exempt</span>
                                       </span>
                                     ) : (
@@ -7728,11 +7728,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             title={`${row.staffName}${row.staffId ? ` (${row.staffId})` : ''}${row.position ? ` · ${row.position}` : ''}`}
                           >
                             <span className="flex items-center gap-1.5 min-w-0">
-                              {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden />}
+                              {row.isManagement && <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />}
                               <span className="truncate font-medium text-slate-900 leading-snug">{row.staffName}</span>
                             </span>
                             {row.position && (
-                              <span className={`block text-[11px] truncate leading-tight mt-0.5 ${row.isManagement ? 'text-indigo-600 font-medium' : 'text-slate-500'}`}>
+                              <span className={`block text-[11px] truncate leading-tight mt-0.5 ${row.isManagement ? 'text-slate-600 font-medium' : 'text-slate-500'}`}>
                                 {row.position}
                               </span>
                             )}
@@ -7815,8 +7815,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-900">
                             {row.isManagement ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80">
-                                <ShieldCheck className="w-2.5 h-2.5 text-indigo-600 shrink-0" aria-hidden />
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
+                                <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
                                 <span>Exempt</span>
                               </span>
                             ) : (
@@ -7952,12 +7952,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             >
                               <span className="flex items-center gap-1.5 min-w-0">
                                 {s.isManagement && (
-                                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden />
+                                  <ShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
                                 )}
                                 <span className="text-slate-900 font-medium break-words leading-snug">{s.staffName}</span>
                               </span>
                               {s.position && (
-                                <span className={`text-[11px] break-words block leading-tight mt-0.5 ${s.isManagement ? 'text-indigo-600 font-medium' : 'text-slate-500'}`}>
+                                <span className={`text-[11px] break-words block leading-tight mt-0.5 ${s.isManagement ? 'text-slate-600 font-medium' : 'text-slate-500'}`}>
                                   {s.position}
                                 </span>
                               )}
@@ -8467,8 +8467,8 @@ const TargetBar: React.FC<{
       `Management level staff are exempt from individual field KPIs (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
     return (
       <div className="flex items-center gap-1.5 min-w-0" title={mgtTooltip}>
-        <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50/90 px-1.5 py-0.5 rounded border border-indigo-200/80 whitespace-nowrap inline-flex items-center gap-1">
-          <ShieldCheck className="w-2.5 h-2.5 text-indigo-600 shrink-0" aria-hidden />
+        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90 whitespace-nowrap inline-flex items-center gap-1">
+          <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
           <span>Exempt</span>
         </span>
         {pct > 0 && <span className="text-[10px] text-slate-500 font-figure tabular-nums whitespace-nowrap">({pct}%)</span>}
@@ -8494,10 +8494,10 @@ const RatingBadge: React.FC<{ rating: KpiRating; pacingPct?: number; title?: str
   if (rating === 'Management (Exempt)') {
     return (
       <span
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-indigo-50 text-indigo-700 border border-indigo-200/90"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200/90"
         title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — exempt from frontline field KPIs"}
       >
-        <ShieldCheck className="w-3 h-3 text-indigo-600 shrink-0" aria-hidden />
+        <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" aria-hidden />
         <span>Management (Exempt)</span>
       </span>
     );
