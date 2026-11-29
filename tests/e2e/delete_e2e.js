@@ -108,7 +108,7 @@ async function confirmDelete(p, reason) {
   ok(!/Selected/.test(await p.textContent('main')), 'clear selection');
   // POS Terminal: rejected + waiting selectable, approved never
   await openPage(p, 'POS Terminal');
-  await p.locator('button', { hasText: /^All\s*\(/ }).first().click(); await sleep(1200);
+  await p.locator("main button").filter({ hasText: /^\s*All\s*\(?[\d,]+\)?\s*$/ }).first().click(); await sleep(1200);
   const REC = { REJECTED: 'POS-DEL-0001', APPROVED: 'POS-DEL-0002', PENDING: 'POS-DEL-0003' };
   const rowOf = (status) => p.locator('div.border-b', { hasText: REC[status] }).first();
   const boxIn = async (status) => (await rowOf(status).count()) ? await rowOf(status).locator('button[aria-pressed]').count() : -1;
@@ -209,7 +209,7 @@ async function confirmDelete(p, reason) {
   await openPage(p, 'Credit Card');
   ok(await p.getByLabel(/^Select CC-/).count() === 0, 'Admin: no tick boxes on Credit Card');
   await openPage(p, 'POS Terminal');
-  await p.locator('button', { hasText: /^All\s*\(/ }).first().click(); await sleep(1200);
+  await p.locator("main button").filter({ hasText: /^\s*All\s*\(?[\d,]+\)?\s*$/ }).first().click(); await sleep(1200);
   ok(await boxIn('APPROVED') === 0, 'Admin POS: approved not selectable');
   const firstBox = p.locator('[aria-label^="Select "][aria-pressed]').first();
   if (await firstBox.count()) { await firstBox.click(); await sleep(300); }

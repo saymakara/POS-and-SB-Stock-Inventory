@@ -110,12 +110,17 @@ const IGNORE = /WebSocket connection to .*realtime|Failed to load resource|ERR_T
     ok(await catToggle.isVisible(), 'Segmented Category Filter Track visible');
 
     for (const cat of ['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'All']) {
-      const cTab = catToggle.getByRole('tab', { name: new RegExp('^' + cat, 'i') });
-      const tC = performance.now();
-      await cTab.click();
-      await sleep(100);
-      const cLat = Math.round(performance.now() - tC);
-      ok(cLat < 200, `Sub-Category Tab -> ${cat}: ${cLat} ms`);
+      // (29 Nov 2026) measured in the page: tap -> the tab shows selected -> next frame painted (the Playwright click itself
+      // waits for the previous tap's sliding pill to settle, which is not what the user waits for)
+      const cLat = await p.evaluate(async (c) => {
+        const track = document.querySelector('[aria-label="Filter tasks by category"]');
+        const tab = Array.from(track.querySelectorAll('[role=tab]')).find((t) => new RegExp('^' + c, 'i').test(t.textContent.trim()));
+        const t0 = performance.now(); tab.click();
+        await new Promise((res) => { const chk = () => (tab.getAttribute('aria-selected') === 'true' ? requestAnimationFrame(() => res()) : requestAnimationFrame(chk)); chk(); });
+        return Math.round(performance.now() - t0);
+      }, cat);
+      await sleep(350);
+      ok(cLat < 200, `Sub-Category Tab -> ${cat}: ${cLat} ms (tap to paint)`);
     }
 
     // Ensure rows are visible even in sparse mock windows

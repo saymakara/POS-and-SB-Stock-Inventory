@@ -48,6 +48,8 @@ const summary = (dailyFrom) => {
   await p.locator('aside, nav').getByText('KPI Performance', { exact: true }).first().click(); await sleep(2500);
   const before = calls.length;
   ok(before >= 1 && calls.every((c) => c.slice || !c.p_from || ppDay(c.p_from) >= '2026-09-01'), 'KPI page: the normal answer (3 months of days) is read', calls);
+  // (27 Nov 2026) the daily views follow the By Points / Task Count switch: this test counts tasks
+  await p.locator('main button', { hasText: /^Task Count$/ }).first().click(); await sleep(600);
   await p.getByRole('tab', { name: /Branch Daily Tasks/ }).click(); await sleep(1200);
   const sel = p.locator('select').filter({ has: p.locator('option', { hasText: /August 2026|Aug 2026/ }) }).first();
   ok(await sel.count() === 1, 'the month list still offers August (months stay complete)');

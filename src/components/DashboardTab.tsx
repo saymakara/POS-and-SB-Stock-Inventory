@@ -2917,7 +2917,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           ? (range.toYmd || today).slice(0, 7)
           : currentMonth;
     const prevYm = shiftMonthYm(targetYm, -1);
-    const prevLabel = viewMode === 'DATE' ? `${fmtMonthLabel(prevYm)} daily avg` : fmtMonthLabel(prevYm);
+    // (29 Nov 2026) the month in progress is compared per working day (5 days of Dec vs the whole of Nov read "Down 80%")
+    const partialMonth = viewMode !== 'DATE' && targetYm === today.slice(0, 7);
+    const prevLabel = viewMode === 'DATE' || partialMonth ? `${fmtMonthLabel(prevYm)} daily avg` : fmtMonthLabel(prevYm);
 
     const monthlyStaffSrc =
       (kpiData?.monthlyStaff?.length ? kpiData.monthlyStaff : undefined) ??
@@ -2956,12 +2958,23 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       }
       return Math.max(1, wd);
     };
+    // working days (Mon-Fri, not a Cambodian holiday) from..to; at least 1
+    const countWorkDaysBetween = (fromYmd: string, toYmd: string) => {
+      const n = Math.max(1, diffDaysYmd(fromYmd, toYmd) + 1);
+      let wd = 0;
+      for (let i = 0; i < n && i < 400; i++) {
+        const ymd = addDaysYmd(fromYmd, i);
+        if (!isWeekendDay(ymd) && !getCambodiaHoliday(ymd)) wd += 1;
+      }
+      return Math.max(1, wd);
+    };
+    // (29 Nov 2026) both sides per working day: the selected days (was calendar days, weekends lowered the average)
     const dateRangeDays =
       viewMode === 'DATE' && range.fromYmd && range.toYmd
-        ? Math.max(1, diffDaysYmd(range.fromYmd, range.toYmd) + 1)
+        ? countWorkDaysBetween(range.fromYmd, range.toYmd)
         : 1;
-    const prevDiv = viewMode === 'DATE' ? countWorkDaysInYm(prevYm) : 1;
-    const currDiv = viewMode === 'DATE' ? dateRangeDays : 1;
+    const prevDiv = viewMode === 'DATE' || partialMonth ? countWorkDaysInYm(prevYm) : 1;
+    const currDiv = viewMode === 'DATE' ? dateRangeDays : partialMonth ? countWorkDaysBetween(`${targetYm}-01`, today) : 1;
 
     const momCmp = (monthCurr: number, allCurr: number, prevTotal: number) => ({
       current: (viewMode === 'ALL' ? allCurr : monthCurr) / currDiv,
