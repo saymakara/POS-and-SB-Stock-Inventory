@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, MapPin } from 'lucide-react';
+import { CreditCard, Search, RefreshCw, Loader2, ChevronDown, CheckCircle2, XCircle, Clock, MinusCircle, Send, ExternalLink, Users, Pencil, PencilLine, Trash2, Inbox, BellRing, MapPin, Columns3, List, GripVertical, X } from 'lucide-react';
 import { Branch, UserRole } from '../types';
 import { Pager } from './Pager';
 import {
@@ -75,6 +75,44 @@ const STATUS_UI: Record<CcReview, { label: string; cls: string; Icon: React.Elem
   NO_REVIEW: { label: 'Not onboarded', cls: 'chip chip-slate', Icon: MinusCircle },
 };
 
+type CcViewMode = 'board' | 'table';
+type BoardCol = 'PENDING' | 'WAITING_DOCS' | 'CONFIRMED' | 'REJECTED';
+const CC_VIEW_MODE_KEY = 'cc_review_view_mode_v1';
+const loadCcViewMode = (): CcViewMode => {
+  try {
+    const v = localStorage.getItem(CC_VIEW_MODE_KEY);
+    if (v === 'table' || v === 'board') return v;
+  } catch { /* ignore */ }
+  return 'board';
+};
+const BOARD_COLS: {
+  id: BoardCol;
+  label: string;
+  emptyText: string;
+  dotCls: string;
+  dropCls: string;
+  badgeCls: string;
+  Icon: React.ElementType;
+}[] = [
+  { id: 'PENDING', label: 'Waiting Review', emptyText: 'Nothing waiting for review', dotCls: 'bg-amber-500', dropCls: 'border-amber-400 bg-amber-50/60', badgeCls: 'bg-amber-50 text-amber-700 border-amber-200', Icon: Clock },
+  { id: 'WAITING_DOCS', label: 'Waiting Documents', emptyText: 'No entries waiting for documents', dotCls: 'bg-sky-500', dropCls: 'border-sky-400 bg-sky-50/60', badgeCls: 'bg-sky-50 text-sky-700 border-sky-200', Icon: Inbox },
+  { id: 'CONFIRMED', label: 'Confirmed', emptyText: 'No confirmed entries', dotCls: 'bg-emerald-500', dropCls: 'border-emerald-400 bg-emerald-50/60', badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200', Icon: CheckCircle2 },
+  { id: 'REJECTED', label: 'Rejected', emptyText: 'No rejected entries', dotCls: 'bg-rose-500', dropCls: 'border-rose-400 bg-rose-50/60', badgeCls: 'bg-rose-50 text-rose-700 border-rose-200', Icon: XCircle },
+];
+const ccBoardCol = (e: CcEntry): BoardCol | null => {
+  if (e.reviewStatus === 'NO_REVIEW') return null;
+  if (e.reviewStatus === 'PENDING') return e.docStatus === 'WAITING' ? 'WAITING_DOCS' : 'PENDING';
+  if (e.reviewStatus === 'CONFIRMED') return 'CONFIRMED';
+  if (e.reviewStatus === 'REJECTED') return 'REJECTED';
+  return null;
+};
+const canBoardDrop = (from: BoardCol | null, to: BoardCol): boolean => {
+  if (!from || from === to) return false;
+  if (to === 'PENDING') return false;
+  if (to === 'WAITING_DOCS') return from === 'PENDING';
+  return to === 'CONFIRMED' || to === 'REJECTED';
+};
+
 interface Props { role: UserRole; branches: Branch[]; triggerToast: (msg: string) => void; onPendingChange?: (n: number) => void }
 
 export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerToast, onPendingChange }) => {
@@ -101,6 +139,19 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const [loadError, setLoadError] = useState('');
   const [open, setOpen] = useState<number | null>(null);
   const [editing, setEditing] = useState<CcEntry | null>(null);   // (7 Nov 2026) Edit details
+  const [viewMode, setViewMode] = useState<CcViewMode>(loadCcViewMode);
+  const [boardRows, setBoardRows] = useState<CcEntry[] | null>(first ? first.rows : null);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [draggingEntry, setDraggingEntry] = useState<CcEntry | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<BoardCol | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<{ entry: CcEntry; target: Exclude<BoardCol, 'PENDING'> } | null>(null);
+  const [detailEntryId, setDetailEntryId] = useState<number | null>(null);
+  const [highlightCol, setHighlightCol] = useState<BoardCol | null>(null);
+
+  const changeViewMode = useCallback((next: CcViewMode) => {
+    setViewMode(next);
+    try { localStorage.setItem(CC_VIEW_MODE_KEY, next); } catch { /* ignore */ }
+  }, []);
 
   const range = useMemo(() => ccPeriodRange(period), [period]);
   const pg = usePager(total, [range.from, range.to, review, region, branchId, search]);
@@ -151,14 +202,41 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
       if (seq === seqRef.current) setLoading(false);
     }
   }, [range.from, range.to, review, region, branchId, search, pg.page, pg.pageSize]);
-  useEffect(() => { load(); }, [load]);
+  const boardSeqRef = useRef(0);
+  const loadBoard = useCallback(async (fresh = false, silent = false) => {
+    const seq = ++boardSeqRef.current;
+    const q = { from: range.from, to: range.to, review: '' as const, region, branchId, search, page: 1, pageSize: 200 };
+    const key = ccListKey(q);
+    const hit = getCachedCcList(key);
+    if (hit) { setBoardRows(hit.rows); setMasked(hit.masked); }
+    setBoardLoading((fresh || !hit) && !silent);
+    try {
+      const res = await fetchCcList(q, fresh ? 0 : 30000);
+      if (seq !== boardSeqRef.current) return;
+      setCachedCcList(key, res);
+      setBoardRows(res.rows); setMasked(res.masked); setLoadError('');
+    } catch (e) {
+      if (seq !== boardSeqRef.current) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      setLoadError(isMissing(msg) ? 'SETUP' : msg);
+      setBoardRows((r) => r || []);
+    } finally {
+      if (seq === boardSeqRef.current) setBoardLoading(false);
+    }
+  }, [range.from, range.to, region, branchId, search]);
+
+  useEffect(() => {
+    if (viewMode === 'board') { void loadBoard(); }
+    else { void load(); }
+  }, [viewMode, load, loadBoard]);
 
   useEffect(() => {
     let timer = 0;
     const unsub = onPortalSync(['cc', 'branches'], () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        void load(true, true);
+        if (viewMode === 'board') void loadBoard(true, true);
+        else void load(true, true);
         void loadCounts(true);
       }, 400);
     });
@@ -166,9 +244,13 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
       window.clearTimeout(timer);
       unsub();
     };
-  }, [load, loadCounts]);
+  }, [viewMode, load, loadBoard, loadCounts]);
 
-  const refresh = () => { load(true); loadCounts(true); };
+  const refresh = () => {
+    if (viewMode === 'board') loadBoard(true);
+    else load(true);
+    loadCounts(true);
+  };
   const filtersActive = period !== 'ALL' || review !== '' || region !== 'ALL' || !!branchId || !!query;
   const clearAll = () => { setPeriod('ALL'); setReview(''); setRegion('ALL'); setBranchId(''); setQuery(''); setSearch(''); };
   // (31 Oct 2026) Export CSV: every entry that matches the filters (all pages). Branch staff get masked account numbers.
@@ -194,10 +276,29 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
   const onReviewed = (recordId: string, next: Partial<CcEntry>) => {
     patchCachedCcEntry(recordId, next);
     setRows((rs) => (rs || []).map((r) => (r.recordId === recordId ? { ...r, ...next } : r)));
+    setBoardRows((rs) => (rs || []).map((r) => (r.recordId === recordId ? { ...r, ...next } : r)));
     loadCounts(true);
-    window.setTimeout(() => { load(true); }, 4500);
-    window.setTimeout(() => { load(true); }, 9500);
+    window.setTimeout(() => { if (viewMode === 'board') loadBoard(true, true); else load(true, true); }, 4500);
+    window.setTimeout(() => { if (viewMode === 'board') loadBoard(true, true); else load(true, true); }, 9500);
   };
+
+  const boardColumnsData = useMemo(() => {
+    const map: Record<BoardCol, CcEntry[]> = { PENDING: [], WAITING_DOCS: [], CONFIRMED: [], REJECTED: [] };
+    let noReviewCount = 0;
+    for (const e of boardRows || []) {
+      const col = ccBoardCol(e);
+      if (col) map[col].push(e);
+      else noReviewCount++;
+    }
+    return { map, noReviewCount };
+  }, [boardRows]);
+
+  const detailEntry = useMemo(() => {
+    if (detailEntryId === null) return null;
+    return (boardRows || []).find((r) => r.id === detailEntryId)
+      || (rows || []).find((r) => r.id === detailEntryId)
+      || null;
+  }, [detailEntryId, boardRows, rows]);
 
   const branchOptions = useMemo(
     () =>
@@ -232,6 +333,42 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div
+              className="inline-flex items-center p-1 rounded-full bg-slate-200/80 border border-slate-300/60 gap-0.5"
+              role="tablist"
+              aria-label="Credit Card view mode"
+            >
+              {([
+                { id: 'board' as const, label: 'Board', Icon: Columns3 },
+                { id: 'table' as const, label: 'Table', Icon: List },
+              ]).map((m) => {
+                const active = viewMode === m.id;
+                const Icon = m.Icon;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => changeViewMode(m.id)}
+                    className={`relative h-[28px] px-3 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 select-none whitespace-nowrap ${
+                      active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                    }`}
+                  >
+                    {active && (
+                      <PillMotion
+                        layoutId="cc-view-mode-pill"
+                        aria-hidden
+                        className={CAPSULE_PILL_CLS}
+                        transition={SPRING}
+                      />
+                    )}
+                    <Icon className={`w-3.5 h-3.5 relative z-10 ${active ? 'text-[#002F4A]' : 'text-slate-500'}`} aria-hidden />
+                    <span className="relative z-10">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
             <select aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value as CcPeriod)}
               className="px-3 py-2 rounded-xl text-xs sm:text-sm font-normal border bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90 shadow-2xs outline-none cursor-pointer">
               {(Object.keys(PERIOD_LABEL) as CcPeriod[]).map((p) => <option key={p} value={p}>{PERIOD_LABEL[p]}</option>)}
@@ -239,7 +376,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
             <ExportCsvButton onExport={exportCsv} toast={triggerToast} />
             <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh"
               className="group relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl active:scale-[0.985] transition-all font-semibold text-xs sm:text-sm border shadow-2xs cursor-pointer bg-white hover:bg-slate-50 text-slate-700 border-slate-200/90" data-allow-repeat>
-              {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" /> : <RefreshCw className="w-3.5 h-3.5 text-slate-600 group-hover:rotate-180 transition-transform duration-300" />}
+              {loading || boardLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" /> : <RefreshCw className="w-3.5 h-3.5 text-slate-600 group-hover:rotate-180 transition-transform duration-300" />}
               <span>Sync Review</span>
             </button>
           </div>
@@ -251,10 +388,55 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mt-6 pt-6 border-t border-slate-200/90" aria-label="Credit Card statistics">
-            <Kpi label="Waiting review" value={counts?.pending} sub={counts?.waitingDocs ? `Onboarded · ${counts.waitingDocs} waiting documents` : 'Onboarded · to confirm'} tone="amber" Icon={Clock} onClick={() => setReview('PENDING')} active={review === 'PENDING'} />
-            <Kpi label="Confirmed" value={counts?.confirmed} sub="Checked by Head Office" tone="emerald" Icon={CheckCircle2} onClick={() => setReview('CONFIRMED')} active={review === 'CONFIRMED'} />
-            <Kpi label="Rejected" value={counts?.rejected} sub="Returned with a reason" tone="rose" Icon={XCircle} onClick={() => setReview('REJECTED')} active={review === 'REJECTED'} />
-            <Kpi label="Not onboarded" value={counts?.noReview} sub="Onboarding failed · no review" tone="slate" Icon={MinusCircle} onClick={() => setReview('NO_REVIEW')} active={review === 'NO_REVIEW'} />
+            <Kpi
+              label="Waiting review"
+              value={counts?.pending}
+              sub={counts?.waitingDocs ? `Onboarded · ${counts.waitingDocs} waiting documents` : 'Onboarded · to confirm'}
+              tone="amber"
+              Icon={Clock}
+              onClick={() => {
+                if (viewMode === 'board') setHighlightCol((c) => (c === 'PENDING' ? null : 'PENDING'));
+                else setReview('PENDING');
+              }}
+              active={viewMode === 'board' ? highlightCol === 'PENDING' : review === 'PENDING'}
+            />
+            <Kpi
+              label="Confirmed"
+              value={counts?.confirmed}
+              sub="Checked by Head Office"
+              tone="emerald"
+              Icon={CheckCircle2}
+              onClick={() => {
+                if (viewMode === 'board') setHighlightCol((c) => (c === 'CONFIRMED' ? null : 'CONFIRMED'));
+                else setReview('CONFIRMED');
+              }}
+              active={viewMode === 'board' ? highlightCol === 'CONFIRMED' : review === 'CONFIRMED'}
+            />
+            <Kpi
+              label="Rejected"
+              value={counts?.rejected}
+              sub="Returned with a reason"
+              tone="rose"
+              Icon={XCircle}
+              onClick={() => {
+                if (viewMode === 'board') setHighlightCol((c) => (c === 'REJECTED' ? null : 'REJECTED'));
+                else setReview('REJECTED');
+              }}
+              active={viewMode === 'board' ? highlightCol === 'REJECTED' : review === 'REJECTED'}
+            />
+            <Kpi
+              label="Not onboarded"
+              value={counts?.noReview}
+              sub="Onboarding failed · view in Table"
+              tone="slate"
+              Icon={MinusCircle}
+              onClick={() => {
+                setHighlightCol(null);
+                setReview('NO_REVIEW');
+                changeViewMode('table');
+              }}
+              active={viewMode === 'table' && review === 'NO_REVIEW'}
+            />
             <Kpi
               label="Cards onboarded"
               value={counts?.cards}
@@ -263,8 +445,11 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                 : 'Confirmed by Head Office · primary + supplementary'}
               tone="blue"
               Icon={Users}
-              onClick={() => setReview('CONFIRMED')}
-              active={review === 'CONFIRMED'}
+              onClick={() => {
+                if (viewMode === 'board') setHighlightCol((c) => (c === 'CONFIRMED' ? null : 'CONFIRMED'));
+                else setReview('CONFIRMED');
+              }}
+              active={viewMode === 'board' ? highlightCol === 'CONFIRMED' : review === 'CONFIRMED'}
             />
           </div>
         )}
@@ -273,6 +458,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
       {loadError !== 'SETUP' && (<>
         <section className={REVIEW_FILTER_BAR_CLS} aria-label="Filters">
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            {viewMode === 'table' ? (
             <div className={REVIEW_TAB_GROUP_CLS} role="tablist" aria-label="Review status">
               {REVIEW_TABS.map((t) => {
                 const active = review === t.v;
@@ -319,6 +505,16 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                 );
               })}
             </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 px-3 h-[34px] rounded-full bg-slate-100/90 border border-slate-200/80 text-[11.5px] text-slate-600 shrink-0">
+                <GripVertical className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
+                <span>
+                  {isAdmin
+                    ? 'Drag cards across columns to update status · click any card for full details'
+                    : 'Kanban pipeline view · click any card for details'}
+                </span>
+              </div>
+            )}
             {isAdmin && (
               <div className="relative inline-flex items-center shrink-0">
                 <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
@@ -412,6 +608,196 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               triggerToast(`Not deleted: ${err instanceof Error ? err.message : String(err)}`);
             } finally { setDelBusy(false); }
           }} />
+        {viewMode === 'board' ? (
+          <section className="space-y-3" aria-label="Credit Card Kanban board">
+            {loadError && (
+              <div className="rounded-2xl border border-rose-200 p-5 text-center text-sm text-rose-700 bg-rose-50/70">
+                Could not load the Credit Card entries: {loadError}{' '}
+                <button type="button" onClick={refresh} className="underline cursor-pointer">Try again</button>
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
+              {BOARD_COLS.map((col) => {
+                const colItems = boardColumnsData.map[col.id];
+                const dragFrom = draggingEntry ? ccBoardCol(draggingEntry) : null;
+                const acceptsDrop = isAdmin && canBoardDrop(dragFrom, col.id);
+                const isOver = dragOverCol === col.id && acceptsDrop;
+                const isHighlighted = highlightCol === col.id;
+                const ColIcon = col.Icon;
+
+                return (
+                  <div
+                    key={col.id}
+                    onDragOver={(e) => {
+                      if (!acceptsDrop) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverCol !== col.id) setDragOverCol(col.id);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        if (dragOverCol === col.id) setDragOverCol(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverCol(null);
+                      if (!acceptsDrop || !draggingEntry || col.id === 'PENDING') return;
+                      setPendingDrop({ entry: draggingEntry, target: col.id });
+                      setDraggingEntry(null);
+                    }}
+                    className={`rounded-2xl border p-3 transition-all duration-150 flex flex-col min-h-[420px] ${
+                      isOver
+                        ? `${col.dropCls} border-dashed ring-2 ring-[#002F4A]/15 shadow-sm`
+                        : acceptsDrop
+                          ? 'bg-slate-50/90 border-dashed border-slate-300'
+                          : isHighlighted
+                            ? 'bg-white border-[#002F4A] ring-2 ring-sky-100'
+                            : 'bg-slate-50/80 border-slate-200/90'
+                    }`}
+                  >
+                    {/* Column Header */}
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200/80 px-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${col.dotCls}`} aria-hidden />
+                        <ColIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
+                        <h3 className="text-xs font-bold text-slate-800 truncate">{col.label}</h3>
+                      </div>
+                      <span className={`text-[10.5px] font-bold font-figure tabular-nums px-2 py-0.5 rounded-full border ${col.badgeCls}`}>
+                        {colItems.length}
+                      </span>
+                    </div>
+
+                    {/* Column Body */}
+                    <div className="space-y-2.5 flex-1 max-h-[680px] overflow-y-auto pr-0.5">
+                      {boardRows === null && !loadError ? (
+                        [0, 1, 2].map((s) => (
+                          <div key={s} className="rounded-xl border border-slate-200/80 bg-white p-3 space-y-2">
+                            <div className="skeleton h-3.5 w-2/3 rounded" />
+                            <div className="skeleton h-3 w-1/2 rounded" />
+                          </div>
+                        ))
+                      ) : colItems.length === 0 ? (
+                        <div className={`rounded-xl border border-dashed px-3 py-8 text-center text-xs ${
+                          isOver ? 'border-[#002F4A]/40 text-[#002F4A] font-semibold bg-white/70' : 'border-slate-200 text-slate-400'
+                        }`}>
+                          {isOver ? `Drop to move to ${col.label}` : col.emptyText}
+                        </div>
+                      ) : (
+                        colItems.map((e) => {
+                          const supp = e.requestType === 'Add Supplementary Only';
+                          const cards = (supp ? 0 : e.cardStatus === 'Onboarded Successfully' ? 1 : 0) + e.supplementary.length;
+                          const isBeingDragged = draggingEntry?.id === e.id;
+                          return (
+                            <motion.div
+                              key={e.id}
+                              layout
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            >
+                              <div
+                                draggable={isAdmin}
+                                onDragStart={(ev) => {
+                                  if (!isAdmin) return;
+                                  setDraggingEntry(e);
+                                  ev.dataTransfer.effectAllowed = 'move';
+                                  ev.dataTransfer.setData('text/plain', e.recordId);
+                                }}
+                                onDragEnd={() => {
+                                  setDraggingEntry(null);
+                                  setDragOverCol(null);
+                                }}
+                                onClick={() => setDetailEntryId(e.id)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(ev) => {
+                                  if (ev.key === 'Enter' || ev.key === ' ') {
+                                    ev.preventDefault();
+                                    setDetailEntryId(e.id);
+                                  }
+                                }}
+                                title={isAdmin ? 'Drag to another column to update status · Click for full details' : 'Click for full details'}
+                                className={`group rounded-xl border bg-white p-3 transition-all select-none ${
+                                  isAdmin ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                                } ${
+                                  isBeingDragged
+                                    ? 'opacity-45 scale-[0.98] border-dashed border-[#002F4A]/50'
+                                    : 'border-slate-200/90 hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 shadow-2xs'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-1.5 min-w-0">
+                                    {isAdmin && (
+                                      <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 shrink-0 mt-0.5 transition-colors" aria-hidden />
+                                    )}
+                                    <div className="min-w-0">
+                                      <div className="text-[12.5px] font-bold text-slate-900 uppercase truncate leading-snug">
+                                        {e.fullName || '—'}
+                                      </div>
+                                      <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
+                                        {e.recordId}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <span className="text-[11.5px] font-bold font-figure tabular-nums text-[#002F4A] shrink-0">
+                                    {supp ? 'Supp.' : e.limitUsd ? usd(e.limitUsd) : '—'}
+                                  </span>
+                                </div>
+
+                                {e.reviewStatus === 'REJECTED' && e.reviewReason && (
+                                  <div className="mt-2 px-2 py-1 rounded-lg bg-rose-50/80 border border-rose-200/70 text-[10.5px] text-rose-700 truncate" title={e.reviewReason}>
+                                    {e.reviewReason}
+                                  </div>
+                                )}
+                                {col.id === 'WAITING_DOCS' && (
+                                  <div className="mt-2 px-2 py-1 rounded-lg bg-sky-50/80 border border-sky-200/70 text-[10.5px] text-sky-800 flex items-center justify-between gap-1.5">
+                                    <span className="truncate">Well received {fmt(e.docSince)}</span>
+                                    {e.docFollowups > 0 && <span className="font-semibold shrink-0">{e.docFollowups}×</span>}
+                                  </div>
+                                )}
+
+                                <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                  <span className="truncate" title={`${e.staffName || e.staffId}${e.branchText ? ` · ${e.branchText}` : ''}`}>
+                                    {e.staffName || e.staffId || '—'}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 shrink-0 font-medium text-slate-600">
+                                    <CreditCard className="w-3 h-3 text-slate-400" aria-hidden />
+                                    {cards}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                                  <span className="truncate">{e.branchText || (e.branchId ? `Branch ${e.branchId}` : '—')}</span>
+                                  <span className="tabular-nums shrink-0">{fmt(e.submittedAt).split(' ')[0]}</span>
+                                </div>
+                              </div>
+                            </motion.div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {boardColumnsData.noReviewCount > 0 && (
+              <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200/90 text-xs text-slate-500">
+                <span>
+                  <strong className="text-slate-700">{boardColumnsData.noReviewCount.toLocaleString()}</strong> Not onboarded (failed) entries need no review and are hidden from the board.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReview('NO_REVIEW');
+                    changeViewMode('table');
+                  }}
+                  className="font-semibold text-[#002F4A] hover:underline cursor-pointer shrink-0"
+                >
+                  View in Table →
+                </button>
+              </div>
+            )}
+          </section>
+        ) : (
         <section className="fr-table-frame bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto overflow-y-hidden" aria-label="Credit Card entries">
           <div className="min-w-[1080px]">
             <div className={`${GRID} glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-bold uppercase tracking-wider px-4 py-2`} role="row">
@@ -465,7 +851,27 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
           </div>
           <Pager pg={pg} label="entries" />
         </section>
+        )}
       </>)}
+      {pendingDrop && (
+        <CcDropConfirmModal
+          entry={pendingDrop.entry}
+          target={pendingDrop.target}
+          onClose={() => setPendingDrop(null)}
+          onReviewed={onReviewed}
+          toast={triggerToast}
+        />
+      )}
+      {detailEntry && (
+        <CcDetailModal
+          e={detailEntry}
+          canReview={isAdmin}
+          onClose={() => setDetailEntryId(null)}
+          onReviewed={onReviewed}
+          onEdit={isAdmin ? () => { const target = detailEntry; setDetailEntryId(null); setEditing(target); } : undefined}
+          toast={triggerToast}
+        />
+      )}
       {editing && (
         <PhoneRecordEditDialog open={!!editing} source="CC" rowId={editing.id} title={`Edit ${editing.recordId}`}
           sub={`Credit Card · ${editing.requestType} · ${editing.staffName || editing.staffId}`}
@@ -830,3 +1236,319 @@ const CcRow = memo(function CcRow({ e, no, open, onToggle, canReview, onReviewed
     </div>
   );
 });
+
+const CcDropConfirmModal: React.FC<{
+  entry: CcEntry;
+  target: Exclude<BoardCol, 'PENDING'>;
+  onClose: () => void;
+  onReviewed: (recordId: string, next: Partial<CcEntry>) => void;
+  toast: (m: string) => void;
+}> = ({ entry, target, onClose, onReviewed, toast }) => {
+  const [reason, setReason] = useState(
+    entry.reviewReason && CC_REJECT_REASONS.includes(entry.reviewReason) ? entry.reviewReason : CC_REJECT_REASONS[0]
+  );
+  const [other, setOther] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const supp = entry.requestType === 'Add Supplementary Only';
+  const cards = (supp ? 0 : entry.cardStatus === 'Onboarded Successfully' ? 1 : 0) + entry.supplementary.length;
+  const isChange = entry.reviewStatus === 'CONFIRMED' || entry.reviewStatus === 'REJECTED';
+
+  const commit = async () => {
+    setBusy(true);
+    try {
+      if (target === 'WAITING_DOCS') {
+        const r = await docsCc(entry.recordId, 'WELL_RECEIVED', note.trim());
+        onReviewed(entry.recordId, {
+          docStatus: r.docStatus,
+          docSince: r.docSince,
+          docFollowups: r.docFollowups,
+          docLastFollowup: r.docLastFollowup,
+          notifyState: 'PENDING',
+          reviewHistory: [...entry.reviewHistory, { at: r.at, action: 'WELL_RECEIVED', by: r.by, note: note.trim() || undefined }],
+        });
+        toast(`${entry.recordId} well received · waiting for documents · reply is being posted in the staff group.`);
+        onClose();
+        return;
+      }
+
+      const action = target === 'CONFIRMED' ? 'CONFIRM' : 'REJECT';
+      const finalReason = action === 'REJECT' ? (reason === 'Other' ? other.trim() : reason) : '';
+      if (action === 'REJECT' && !finalReason) {
+        toast('Choose or write the reason for rejecting.');
+        setBusy(false);
+        return;
+      }
+      const r = await reviewCc(entry.recordId, action, finalReason, note.trim());
+      const was = isChange ? entry.reviewStatus : null;
+      onReviewed(entry.recordId, {
+        reviewStatus: target,
+        reviewReason: finalReason || null,
+        reviewNote: note.trim() || null,
+        reviewedBy: r.reviewedBy,
+        reviewedAt: r.reviewedAt,
+        notifyState: 'PENDING',
+        reviewHistory: [
+          ...entry.reviewHistory,
+          { at: r.reviewedAt, action: target, by: r.reviewedBy, reason: finalReason || undefined, note: note.trim() || undefined, was: was || undefined },
+        ],
+      });
+      toast(`${entry.recordId} ${was ? `changed to ${target.toLowerCase()} (was ${was.toLowerCase()})` : target.toLowerCase()} · the reply is being posted in the staff group.`);
+      onClose();
+    } catch (err) {
+      toast(`Not saved: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm Credit Card status change"
+      onClick={(ev) => { if (ev.target === ev.currentTarget && !busy) onClose(); }}
+    >
+      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900">
+            {target === 'CONFIRMED'
+              ? (isChange ? 'Change Decision to Confirmed' : 'Confirm Credit Card Application')
+              : target === 'REJECTED'
+                ? (isChange ? 'Change Decision to Rejected' : 'Reject Credit Card Application')
+                : 'Mark Well Received (Waiting Documents)'}
+          </h3>
+          <button type="button" disabled={busy} onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3 text-xs text-slate-600">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-bold text-slate-900 uppercase truncate">{entry.fullName || '—'}</div>
+              <div className="font-mono text-[11px] text-slate-500">{entry.recordId}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="font-bold text-[#002F4A]">{supp ? 'Supplementary' : usd(entry.limitUsd)}</div>
+              <div className="text-[11px] text-slate-500">{cards} {cards === 1 ? 'card' : 'cards'}</div>
+            </div>
+          </div>
+
+          {target === 'REJECTED' && (
+            <div className="space-y-2">
+              <div className="font-semibold text-slate-800">Reason for rejecting (shown in the staff group)</div>
+              <div className="flex flex-wrap gap-1.5">
+                {CC_REJECT_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setReason(r)}
+                    aria-pressed={reason === r}
+                    className={`px-2.5 py-1 rounded-lg border text-[11.5px] font-medium cursor-pointer transition-colors ${
+                      reason === r ? 'bg-rose-600 text-white border-rose-600' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              {reason === 'Other' && (
+                <input
+                  aria-label="Other rejection reason"
+                  value={other}
+                  onChange={(ev) => setOther(ev.target.value)}
+                  maxLength={200}
+                  placeholder="Write the rejection reason…"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 outline-none focus:border-[#002F4A]"
+                />
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Note to staff <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <textarea
+              value={note}
+              onChange={(ev) => setNote(ev.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder={
+                target === 'WAITING_DOCS'
+                  ? 'e.g. Please submit physical NID / income proof to Head Office'
+                  : 'Optional note posted under the staff group message'
+              }
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 outline-none focus:border-[#002F4A]"
+            />
+          </div>
+
+          <p className="text-[11px] text-slate-500">
+            The portal will save the decision, refresh KPI counts, and post a Telegram reply under the staff post.
+          </p>
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+          <button type="button" disabled={busy} onClick={onClose} className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy || (target === 'REJECTED' && !(reason === 'Other' ? other.trim() : reason))}
+            onClick={commit}
+            className={`px-4 py-1.5 rounded-xl text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs ${
+              target === 'CONFIRMED'
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : target === 'REJECTED'
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-sky-600 hover:bg-sky-700'
+            }`}
+          >
+            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : target === 'CONFIRMED' ? <CheckCircle2 className="w-3.5 h-3.5" /> : target === 'REJECTED' ? <Send className="w-3.5 h-3.5" /> : <Inbox className="w-3.5 h-3.5" />}
+            <span>
+              {target === 'CONFIRMED'
+                ? 'Confirm & Reply'
+                : target === 'REJECTED'
+                  ? 'Reject & Reply'
+                  : 'Mark Waiting Docs'}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CcDetailModal: React.FC<{
+  e: CcEntry;
+  canReview: boolean;
+  onClose: () => void;
+  onReviewed: (recordId: string, next: Partial<CcEntry>) => void;
+  onEdit?: () => void;
+  toast: (m: string) => void;
+}> = ({ e, canReview, onClose, onReviewed, onEdit, toast }) => {
+  const supp = e.requestType === 'Add Supplementary Only';
+  const cards = (supp ? 0 : e.cardStatus === 'Onboarded Successfully' ? 1 : 0) + e.supplementary.length;
+  const [busy, setBusy] = useState(false);
+  const followSoon = !!e.docLastFollowup && Date.now() - new Date(e.docLastFollowup).getTime() < 10 * 60 * 1000;
+
+  const sendFollowUp = async () => {
+    setBusy(true);
+    try {
+      const r = await docsCc(e.recordId, 'FOLLOW_UP', '');
+      onReviewed(e.recordId, {
+        docStatus: r.docStatus,
+        docSince: r.docSince,
+        docFollowups: r.docFollowups,
+        docLastFollowup: r.docLastFollowup,
+        notifyState: 'PENDING',
+        reviewHistory: [...e.reviewHistory, { at: r.at, action: 'FOLLOW_UP', by: r.by }],
+      });
+      toast(`${e.recordId} followed up (${r.docFollowups}) · reminder is being posted in the staff group.`);
+    } catch (err) {
+      toast(`Not saved: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Details for ${e.recordId}`}
+      onClick={(ev) => { if (ev.target === ev.currentTarget) onClose(); }}
+    >
+      <div className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-5 py-4 bg-[#002F4A] text-white flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base font-bold uppercase truncate">{e.fullName || '—'}</h3>
+              <StatusChip s={e.reviewStatus} doc={e.docStatus} />
+            </div>
+            <div className="text-xs text-slate-300 mt-0.5 font-mono">
+              {e.recordId} · {fmt(e.submittedAt)}
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer" aria-label="Close">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-3">
+            <Field k="Record ID" v={<CopyableRecordId id={e.recordId} onCopied={(id) => toast(`Copied Record ID: ${id}`)} variant="badge" />} />
+            <Field k="Request type" v={e.requestType} />
+            <Field k="Staff" v={`${e.staffName || '—'}${e.staffId ? ` (${e.staffId})` : ''}`} />
+            <Field k="Branch" v={e.branchText ? `${e.branchText}${e.branchId ? ` · ${e.branchId}` : ''}` : e.branchId} />
+            {!supp && <Field k="Contact number" v={e.contact} mono />}
+            {!supp && <Field k="Status of marriage" v={e.marital} />}
+            <Field k={supp ? 'Primary account' : 'Settlement account'} v={e.primaryAcc} mono />
+            {e.midOrAcc && <Field k="MID or account" v={e.midOrAcc} mono />}
+            {!supp && <Field k="Limit offer" v={usd(e.limitUsd)} />}
+            {!supp && <Field k="Repayment" v={e.repayment} />}
+            {e.email && <Field k="Email" v={e.email} />}
+            <Field k="Cards" v={cards} />
+            <Field k="Photos" v={e.photoCount ? `${e.photoCount} (in Telegram group)` : 'None'} />
+          </div>
+
+          {e.supplementary.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/50 overflow-hidden">
+              <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">Supplementary cards</div>
+              <table className="w-full text-[12px]">
+                <thead><tr className="text-left text-slate-500"><th className="px-3 py-1.5 font-medium">#</th><th className="px-3 py-1.5 font-medium">Full name</th><th className="px-3 py-1.5 font-medium">Account</th><th className="px-3 py-1.5 font-medium">Email</th></tr></thead>
+                <tbody>
+                  {e.supplementary.map((s, i) => (
+                    <tr key={i} className="border-t border-slate-100"><td className="px-3 py-1.5">{i + 1}</td><td className="px-3 py-1.5 uppercase">{s.full_name || '—'}</td><td className="px-3 py-1.5 font-mono">{s.account || '—'}</td><td className="px-3 py-1.5">{s.email || '—'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {e.remarks && (
+            <div className="text-[13px] text-slate-700">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500 block">Remarks</span>
+              {e.remarks}
+            </div>
+          )}
+
+          {e.reviewStatus !== 'PENDING' && e.reviewStatus !== 'NO_REVIEW' && (
+            <div className={`rounded-xl border px-3 py-2 text-[12.5px] ${e.reviewStatus === 'CONFIRMED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+              <strong>{e.reviewStatus === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}</strong> by {e.reviewedBy || '—'} · {fmt(e.reviewedAt)}
+              {e.reviewReason && <> · Reason: {e.reviewReason}</>}{e.reviewNote && <> · Note: {e.reviewNote}</>}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {safeHref(e.telegramLink) && (
+              <a href={safeHref(e.telegramLink)} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden />Open group post
+              </a>
+            )}
+            {onEdit && (
+              <button type="button" onClick={onEdit} className="btn btn-secondary">
+                <PencilLine className="w-3.5 h-3.5" aria-hidden />Edit details
+              </button>
+            )}
+            {canReview && e.reviewStatus === 'PENDING' && e.docStatus === 'WAITING' && (
+              <button type="button" disabled={busy || followSoon} onClick={sendFollowUp} className="btn btn-secondary"
+                title={followSoon ? 'A follow-up was sent less than 10 minutes ago' : 'Remind the staff member in the group'}>
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellRing className="w-3.5 h-3.5" />}Follow Up{e.docFollowups ? ` (${e.docFollowups})` : ''}
+              </button>
+            )}
+          </div>
+          <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
