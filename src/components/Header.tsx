@@ -178,9 +178,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           icon: Boxes,
           children: [
             // the number: units waiting to be pushed (Push Configuring tab); open lost items show on the Material tab
-            { id: 'inventory_pos', label: 'POS Terminal', icon: Cpu, iconColor: 'text-[#5cc8ff]', count: reviewCounts?.pushPos || undefined },
-            { id: 'inventory_sb', label: 'Sound Box', icon: Volume2, iconColor: 'text-[#a2a5e0]', count: reviewCounts?.pushSb || undefined },
-            { id: 'sim_cards', label: 'SIM Card', icon: CardSim, iconColor: 'text-emerald-300', count: reviewCounts?.lostSim || undefined },
+            { id: 'inventory_pos', label: 'POS Terminal', icon: Cpu, count: reviewCounts?.pushPos || undefined },
+            { id: 'inventory_sb', label: 'Sound Box', icon: Volume2, count: reviewCounts?.pushSb || undefined },
+            { id: 'sim_cards', label: 'SIM Card', icon: CardSim, count: reviewCounts?.lostSim || undefined },
           ],
         },
         {
