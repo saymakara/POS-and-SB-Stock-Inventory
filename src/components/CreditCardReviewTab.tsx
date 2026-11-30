@@ -1441,7 +1441,18 @@ const CcBoardCard = memo(function CcBoardCard({
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-1.5 min-w-0">
               {canReview && (
-                <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 shrink-0 mt-0.5 transition-colors" aria-hidden />
+                <GripVertical
+                  className={`w-3.5 h-3.5 shrink-0 mt-0.5 transition-colors ${
+                    colId === 'PENDING'
+                      ? 'text-amber-500/50 group-hover:text-amber-700'
+                      : colId === 'WAITING_DOCS'
+                        ? 'text-sky-500/50 group-hover:text-sky-700'
+                        : colId === 'CONFIRMED'
+                          ? 'text-emerald-500/50 group-hover:text-emerald-700'
+                          : 'text-rose-500/50 group-hover:text-rose-700'
+                  }`}
+                  aria-hidden
+                />
               )}
               <div className="min-w-0">
                 <div className="text-[12.5px] font-bold text-slate-900 uppercase truncate leading-snug">
