@@ -1346,7 +1346,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                 className={`btn-press inline-flex items-center gap-1.5 h-[34px] px-2.5 text-xs border transition-all cursor-pointer whitespace-nowrap ${
                   hasDateFilter
                     ? 'rounded-l-xl bg-[#004e75]/10 border-[#004e75]/35 text-[#004e75] font-semibold hover:bg-[#004e75]/15'
-                    : 'rounded-xl bg-white hover:bg-slate-50 text-slate-700 border-slate-200 font-medium'
+                    : 'rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-900 border-slate-200 font-medium'
                 }`}
               >
                 {dateLoading ? (
@@ -1542,15 +1542,25 @@ export const FieldReviewTab: React.FC<Props> = ({
             )}
           </div>
 
-          <div className="relative flex-1 min-w-[135px]">
+          <div className="relative w-full sm:w-[220px] lg:w-[250px] shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search serial, MID, staff…"
               aria-label="Search records"
-              className={REVIEW_INPUT_CLS}
+              className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           <ClearFiltersButton
             short

@@ -1014,7 +1014,7 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
           <div
             className={`inline-flex items-center p-0.5 rounded-full border gap-0.5 ${
               isLight
-                ? 'bg-slate-100/90 border-slate-200/90'
+                ? 'bg-white border-slate-200/90 shadow-2xs'
                 : 'bg-slate-900/80 border-slate-700'
             }`}
             role="tablist"
@@ -1032,9 +1032,9 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
                   className={`relative px-2.5 py-1 rounded-full text-[11px] font-figure cursor-pointer transition-colors duration-150 ${
                     active
                       ? isLight
-                        ? 'text-[#002F4A] font-bold'
+                        ? 'text-slate-900 font-bold'
                         : 'text-white font-bold'
-                      : `${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'} font-medium`
+                      : `${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-300 hover:text-white'} font-medium`
                   }`}
                 >
                   {active && (
@@ -1043,7 +1043,7 @@ const MonthlyInstallComparisonCard = React.memo<MonthlyInstallComparisonCardProp
                       transition={SPRING_TAB_PILL}
                       className={`absolute inset-0 rounded-full pointer-events-none ${
                         isLight
-                          ? 'bg-white shadow-[0_1px_3px_rgba(15,23,42,0.12)]'
+                          ? 'bg-slate-100 border border-slate-200/90 shadow-sm'
                           : 'bg-slate-800 shadow-2xs'
                       }`}
                     />
@@ -3129,7 +3129,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div
               className={`inline-flex items-center p-1 rounded-full border gap-0.5 ${
                 isLight
-                  ? 'bg-slate-200/75 border-slate-200/90'
+                  ? 'bg-white border-slate-200/90 shadow-2xs'
                   : 'bg-slate-900/80 border-slate-700'
               }`}
               role="tablist"
@@ -3150,9 +3150,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     className={`relative px-3 py-1 rounded-full text-xs cursor-pointer transition-colors duration-150 ${
                       active
                         ? isLight
-                          ? 'text-[#002F4A] font-bold'
+                          ? 'text-slate-900 font-bold'
                           : 'text-white font-bold'
-                        : `${isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-300 hover:text-white'} font-medium`
+                        : `${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-300 hover:text-white'} font-medium`
                     }`}
                   >
                     {active && (
@@ -3161,7 +3161,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                         transition={SPRING_TAB_PILL}
                         className={`absolute inset-0 rounded-full pointer-events-none ${
                           isLight
-                            ? 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.12)]'
+                            ? 'bg-slate-100 border border-slate-200/90 shadow-sm'
                             : 'bg-slate-800 shadow-2xs'
                         }`}
                       />

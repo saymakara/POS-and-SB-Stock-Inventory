@@ -626,7 +626,7 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
                 aria-label="Rows per page"
                 className={`relative inline-flex items-center p-0.5 rounded-full border gap-0.5 select-none ${
                   isLight
-                    ? 'bg-slate-200/75 border-slate-200/90'
+                    ? 'bg-white border-slate-200/90 shadow-2xs'
                     : 'bg-slate-800/90 border-slate-700/80'
                 }`}
               >

@@ -1406,14 +1406,14 @@ export const MobileSyncTab: React.FC<MobileSyncTabProps> = ({
                         <span>Physical Hardware Return Destination</span>
                       </div>
                       <div
-                        className="relative grid grid-cols-2 p-0.5 rounded-full bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 gap-0.5 select-none"
+                        className="relative grid grid-cols-2 p-0.5 rounded-full bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs gap-0.5 select-none"
                         role="tablist"
                         aria-label="Physical hardware return destination"
                       >
                         {([
-                          { id: 'BRANCH_RESERVE' as const, label: 'Branch Reserve', Icon: Building2 },
-                          { id: 'HQ_STOCK' as const, label: 'Admin HQ Stock', Icon: RotateCcw },
-                        ]).map(({ id, label, Icon }) => {
+                          { id: 'BRANCH_RESERVE' as const, label: 'Branch Reserve', Icon: Building2, accent: 'text-[#004e75] dark:text-sky-400' },
+                          { id: 'HQ_STOCK' as const, label: 'Admin HQ Stock', Icon: RotateCcw, accent: 'text-amber-500 dark:text-amber-400' },
+                        ]).map(({ id, label, Icon, accent }) => {
                           const active = mobileTerminateDestination === id;
                           return (
                             <button
@@ -1434,7 +1434,7 @@ export const MobileSyncTab: React.FC<MobileSyncTabProps> = ({
                                   className={CAPSULE_PILL_CLS}
                                 />
                               )}
-                              <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden />
+                              <Icon className={`relative z-10 w-3.5 h-3.5 shrink-0 transition-colors ${accent}`} aria-hidden />
                               <span className="relative z-10">{label}</span>
                             </button>
                           );

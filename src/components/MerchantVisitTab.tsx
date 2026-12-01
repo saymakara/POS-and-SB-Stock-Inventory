@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { isFresh, markFresh } from '../utils/freshness';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, RefreshCw, ChevronDown, MapPin, Loader2, Send, ClipboardList, Users, Building2, Navigation, PencilLine, Trash2 } from 'lucide-react';
+import { Search, RefreshCw, ChevronDown, MapPin, Loader2, Send, ClipboardList, Users, Building2, Navigation, PencilLine, Trash2, X } from 'lucide-react';
 import { Branch, UserRole } from '../types';
 import {
   ClearFiltersButton,
@@ -235,7 +235,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               value={activity}
               onChange={(e) => setActivity(e.target.value)}
               aria-label="Activity"
-              className={`${REVIEW_SELECT_CLS} max-w-[132px] ${
+              className={`${REVIEW_SELECT_CLS} w-[156px] ${
                 activity ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
               }`}
             >
@@ -259,7 +259,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
                   setBranchId('');
                 }}
                 aria-label="Filter by region"
-                className={`${REVIEW_SELECT_CLS} !pl-7 max-w-[116px] ${
+                className={`${REVIEW_SELECT_CLS} !pl-7 w-[132px] ${
                   region !== 'ALL'
                     ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
                     : ''
@@ -278,7 +278,7 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
                 aria-label="Branch"
-                className={`${REVIEW_SELECT_CLS} max-w-[132px] ${
+                className={`${REVIEW_SELECT_CLS} w-[172px] ${
                   branchId ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
                 }`}
               >
@@ -293,16 +293,26 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
             </div>
           )}
-          <label className="relative flex-1 min-w-[150px]">
+          <div className="relative w-full sm:w-[260px] lg:w-[290px] shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search merchant, MID, Record ID or staff"
+              placeholder="Search merchant, MID, ID or staff…"
               aria-label="Search"
-              className={REVIEW_INPUT_CLS}
+              className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
             />
-          </label>
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
           <ClearFiltersButton short active={filtered} onClear={() => { setActivity(''); setRegion('ALL'); setBranchId(''); setQuery(''); }} />
         </div>
 

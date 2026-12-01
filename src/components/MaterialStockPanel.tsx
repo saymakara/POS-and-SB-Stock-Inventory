@@ -155,7 +155,7 @@ export const ProductViewToggle: React.FC<{
       <div
         ref={pillRef}
         aria-hidden
-        className="absolute left-0 top-1 bottom-1 rounded-full bg-white dark:bg-slate-700 shadow-[0_1px_4px_rgba(15,23,42,0.12)] z-0 pointer-events-none will-change-transform"
+        className="absolute left-0 top-1 bottom-1 rounded-full bg-slate-100 dark:bg-slate-700 border border-slate-200/90 dark:border-slate-600 shadow-sm z-0 pointer-events-none will-change-transform"
       />
       {views.map((v) => {
         const n = v === 'PUSH' ? pushCount || 0 : 0;

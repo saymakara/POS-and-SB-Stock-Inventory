@@ -2,7 +2,7 @@ import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef,
 import { isFresh, markFresh } from '../utils/freshness';
 import { BigKpiCard } from './BigKpiCard';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, RefreshCw, ChevronDown, MapPin, ScanLine, CheckCircle2, Loader2, Send, QrCode, Sparkles, Layers, AlertTriangle, Users, Copy, PencilLine, Trash2 } from 'lucide-react';
+import { Search, RefreshCw, ChevronDown, MapPin, ScanLine, CheckCircle2, Loader2, Send, QrCode, Sparkles, Layers, AlertTriangle, Users, Copy, PencilLine, Trash2, X } from 'lucide-react';
 import { PhoneRecordEditDialog, EditField } from './PhoneRecordEditDialog';
 import { Branch, UserRole } from '../types';
 import {
@@ -509,15 +509,25 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
               Staff: {staffSel.name} <span aria-hidden>×</span>
             </button>
           )}
-          <div className="relative flex-1 min-w-[115px]">
+          <div className="relative w-full sm:w-[215px] lg:w-[245px] shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={view === 'failed' || view === 'wrong' ? 'Search MID, staff, branch…' : view === 'shared' ? 'Search MID, merchant…' : 'Search MID, staff, ID…'}
               aria-label={view === 'failed' ? 'Search failed attempts' : view === 'wrong' ? 'Search wrong scans' : view === 'shared' ? 'Search same MID by 2+ staff' : 'Search KHQR entries'}
-              className={REVIEW_INPUT_CLS}
+              className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           <ClearFiltersButton compact active={filtersActive} onClear={clearAll} />
 

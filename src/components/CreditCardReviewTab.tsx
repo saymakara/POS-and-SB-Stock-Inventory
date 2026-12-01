@@ -22,6 +22,7 @@ import { CopyableRecordId } from './CopyableRecordId';
 import { PhoneRecordEditDialog, EditField } from './PhoneRecordEditDialog';
 import {
   PillMotion,
+  CAPSULE_TRACK_CLS,
   CAPSULE_PILL_CLS,
   CAPSULE_BTN_ACTIVE_CLS,
   CAPSULE_BTN_INACTIVE_CLS,
@@ -330,13 +331,13 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <div
-              className="inline-flex items-center p-1 rounded-full bg-slate-200/80 border border-slate-300/60 gap-0.5"
+              className={CAPSULE_TRACK_CLS}
               role="tablist"
               aria-label="Credit Card view mode"
             >
               {([
-                { id: 'board' as const, label: 'Board', Icon: Columns3 },
-                { id: 'table' as const, label: 'Table', Icon: List },
+                { id: 'board' as const, label: 'Board', Icon: Columns3, accent: 'text-[#004e75]' },
+                { id: 'table' as const, label: 'Table', Icon: List, accent: 'text-sky-600' },
               ]).map((m) => {
                 const active = viewMode === m.id;
                 const Icon = m.Icon;
@@ -359,7 +360,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                         transition={SPRING}
                       />
                     )}
-                    <Icon className={`w-3.5 h-3.5 relative z-10 ${active ? 'text-[#002F4A]' : 'text-slate-500'}`} aria-hidden />
+                    <Icon className={`w-3.5 h-3.5 relative z-10 transition-colors ${m.accent}`} aria-hidden />
                     <span className="relative z-10">{m.label}</span>
                   </button>
                 );
@@ -453,8 +454,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
 
       {loadError !== 'SETUP' && (<>
         <section className={REVIEW_FILTER_BAR_CLS} aria-label="Filters">
-          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
               {viewMode === 'table' && (
               <div className={REVIEW_TAB_GROUP_CLS} role="tablist" aria-label="Review status">
                 {REVIEW_TABS.map((t) => {
@@ -538,7 +538,9 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                     className={`${REVIEW_SELECT_CLS} ${
                       viewMode === 'board' ? 'w-[188px]' : 'max-w-[132px]'
                     } ${
-                      branchId ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
+                      branchId
+                        ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
+                        : ''
                     }`}
                   >
                     <option value="">All branches</option>
@@ -548,10 +550,8 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
                 </div>
               )}
-            </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
-              <div className={`relative ${viewMode === 'board' ? 'flex-1 sm:flex-none sm:w-[280px] lg:w-[320px]' : 'flex-1 sm:w-[220px] lg:w-[250px]'}`}>
+              <div className={`relative ${viewMode === 'board' ? 'w-full sm:w-[280px] lg:w-[320px]' : 'flex-1 min-w-[160px] sm:flex-none sm:w-[220px] lg:w-[250px]'}`}>
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
                 <input
                   aria-label="Search credit card entries"
@@ -576,7 +576,7 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
               {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
               {isSuper && pick.sel.size > 0 && (
                 <div
-                  className="flex items-center gap-2.5 shrink-0 bg-rose-50/70 border border-rose-200/80 px-3 py-1 rounded-xl transition-all"
+                  className="flex items-center gap-2.5 shrink-0 sm:ml-auto bg-rose-50/70 border border-rose-200/80 px-3 py-1 rounded-xl transition-all"
                   aria-label="Selected records"
                 >
                   <span className="font-mono text-xs font-semibold text-rose-900">
@@ -600,7 +600,6 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
                   </button>
                 </div>
               )}
-            </div>
           </div>
           {masked && <p className="mt-2 text-[11px] text-slate-500">Account numbers are shown masked (last 4 digits). Head Office sees the full numbers.</p>}
         </section>
