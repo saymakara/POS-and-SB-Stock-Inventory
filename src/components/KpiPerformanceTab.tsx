@@ -6266,7 +6266,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               </div>
 
               {/* Month Selector Dropdown */}
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50 hover:bg-slate-100/80 px-2.5 py-1.5 shadow-2xs transition-colors">
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100 hover:bg-slate-200/70 px-2.5 py-1.5 shadow-2xs transition-colors">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
                 <select
                   aria-label="Leaderboard month"
@@ -6736,7 +6736,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           <div className="px-5 py-2.5 bg-slate-50/40 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs">
             {(tableMode === 'branch' && branchSubView === 'daily') || (tableMode === 'staff' && staffSubView === 'daily') ? (
               <div className="flex flex-wrap items-center gap-2.5 w-full justify-between">
-                <div className="inline-flex items-center gap-0.5 bg-slate-50 rounded-lg p-0.5 border border-slate-200 shadow-2xs">
+                <div className="inline-flex items-center gap-0.5 bg-slate-100 rounded-lg p-0.5 border border-slate-200/90 shadow-2xs">
                   <button
                     type="button"
                     onClick={() => stepDailyMonth(-1)}
@@ -6790,7 +6790,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     className="flex flex-wrap items-center gap-2 text-slate-600"
                     title="Weekends (Sat/Sun) and Cambodian public holidays are excluded from KPI work days"
                   >
-                    <div className="inline-flex items-center gap-0.5 bg-slate-50 rounded-lg p-0.5 border border-slate-200 shadow-2xs">
+                    <div className="inline-flex items-center gap-0.5 bg-slate-100 rounded-lg p-0.5 border border-slate-200/90 shadow-2xs">
                       <button
                         type="button"
                         onClick={() => stepMatrixYear(-1)}

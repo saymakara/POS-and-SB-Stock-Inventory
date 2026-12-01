@@ -1504,17 +1504,17 @@ select.appearance-none {
   appearance: none !important;
 }
 
-/* Unified light-mode dropdown surface across the portal (soft slate-50 #f8fafc + hairline slate-200 border + crisp slate-900 ink) */
+/* Unified light-mode dropdown surface across the portal (matching KHQR hero backdrop: bg-slate-100 #f1f5f9 + border-slate-200/90 + text-slate-900) */
 html:not([data-theme="dark"]):not(.dark)
   select:not([data-filtered="true"]):not([class*="bg-transparent"]):not([class*="text-white"]):not([class*="bg-sky-"]):not([class*="bg-[#eaf4f2]"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-emerald-"]):not([class*="border-rose-"]):not([class*="border-amber-"]) {
-  background-color: #f8fafc;
-  border-color: #e2e8f0;
+  background-color: #f1f5f9;
+  border-color: rgba(226, 232, 240, 0.9);
   color: #0f172a;
 }
 
 html:not([data-theme="dark"]):not(.dark)
   select:not(:disabled):not([data-filtered="true"]):not([class*="bg-transparent"]):not([class*="text-white"]):not([class*="bg-sky-"]):not([class*="bg-[#eaf4f2]"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-emerald-"]):not([class*="border-rose-"]):not([class*="border-amber-"]):hover {
-  background-color: #f1f5f9;
+  background-color: #e2e8f0;
   border-color: #cbd5e1;
 }
 

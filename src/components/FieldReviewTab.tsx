@@ -1346,7 +1346,7 @@ export const FieldReviewTab: React.FC<Props> = ({
                 className={`btn-press inline-flex items-center gap-1.5 h-[34px] px-2.5 text-xs border transition-all cursor-pointer whitespace-nowrap ${
                   hasDateFilter
                     ? 'rounded-l-xl bg-[#004e75]/10 border-[#004e75]/35 text-[#004e75] font-semibold hover:bg-[#004e75]/15'
-                    : 'rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-900 border-slate-200 font-medium'
+                    : 'rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-900 border-slate-200/90 font-medium'
                 }`}
               >
                 {dateLoading ? (
