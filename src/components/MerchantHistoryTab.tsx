@@ -293,7 +293,7 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
               type="button"
               onClick={handleExportCsv}
               className="btn btn-secondary"
-              title="Export Merchant Decommission History Table to CSV (matching table columns)"
+              title="Export Merchant Return History Table to CSV (matching table columns)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Export CSV</span>
@@ -303,11 +303,11 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
 
         {/* 5 Analytical Metric Cards (matching Merchant Deployment card format) */}
         <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 mt-6 pt-6 border-t ${isLight ? 'border-slate-200/90' : 'border-slate-800'}`}>
-          {/* Card 1: Total Decommissioned */}
+          {/* Card 1: Total Returned */}
           <div className={`rounded-2xl p-4 flex flex-col justify-between shadow-2xs border ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
             <div className="flex items-center justify-between">
               <span className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Total Decommissioned
+                Total Returned
               </span>
               <div className="w-8 h-8 rounded-lg bg-[#002F4A]/12 text-[#002F4A] dark:text-[#7cc4ed] flex items-center justify-center shrink-0">
                 <RotateCcw className="w-4 h-4" />
@@ -705,9 +705,6 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                               </div>
                             </div>
                           </div>
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[10.5px] font-bold shrink-0">
-                            Decommissioned
-                          </span>
                         </div>
 
                         <div

@@ -37,7 +37,6 @@ import {
   CAPSULE_TRACK_COMPACT_CLS,
   CAPSULE_PILL_CLS,
   CAPSULE_BTN_ACTIVE_CLS,
-  CAPSULE_BTN_NAVY_ACTIVE_CLS,
   CAPSULE_BTN_INACTIVE_CLS,
   CAPSULE_COUNT_ACTIVE_CLS,
   CAPSULE_COUNT_INACTIVE_CLS,
@@ -1176,6 +1175,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [tableMode, setTableMode] = useState<'branch' | 'staff'>('staff');
   const [branchSubView, setBranchSubView] = useState<'summary' | 'monthly' | 'daily'>('summary');
   const [staffSubView, setStaffSubView] = useState<'summary' | 'monthly' | 'daily'>('summary');
+  const [visitedDailyBranch, setVisitedDailyBranch] = useState(false);
+  const [visitedDailyStaff, setVisitedDailyStaff] = useState(false);
+  const [visitedMonthly, setVisitedMonthly] = useState(false);
   const [isMatrixPending, startMatrixTransition] = useTransition();
   const [monthlySortKey, setMonthlySortKey] = useState<string>('total');
   const [monthlySortDir, setMonthlySortDir] = useState<'asc' | 'desc'>('desc');
@@ -1272,16 +1274,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     (mode: 'branch' | 'staff' | 'branch_monthly' | 'staff_monthly' | 'branch_daily' | 'staff_daily') => {
       startMatrixTransition(() => {
         if (mode === 'branch_daily') {
+          setVisitedDailyBranch(true);
           setTableMode('branch');
           setBranchSubView('daily');
         } else if (mode === 'staff_daily') {
+          setVisitedDailyStaff(true);
           setTableMode('staff');
           setStaffSubView('daily');
         } else if (mode === 'branch_monthly') {
+          setVisitedMonthly(true);
           setTableMode('branch');
           setBranchSubView('monthly');
           setStatusFilter((prev) => (prev === 'Management (Exempt)' ? 'ALL' : prev));
         } else if (mode === 'staff_monthly') {
+          setVisitedMonthly(true);
           setTableMode('staff');
           setStaffSubView('monthly');
         } else if (mode === 'branch') {
@@ -2975,16 +2981,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     categoryFilter,
   ]);
 
+  const dailyBranchReady = visitedDailyBranch || (tableMode === 'branch' && branchSubView === 'daily');
   const dailyBranchMap = useMemo(() => {
     const map = new Map<string, KpiDailyBranchRaw>();
-    if (tableMode !== 'branch' || branchSubView !== 'daily') return map;
+    if (!dailyBranchReady) return map;
     if (Array.isArray(data?.dailyBranch)) {
       for (const item of data.dailyBranch) {
         map.set(`${item.branchId}__${item.day}`, item);
       }
     }
     return map;
-  }, [tableMode, branchSubView, data?.dailyBranch]);
+  }, [dailyBranchReady, data?.dailyBranch]);
 
   const matrixDaysMap = useMemo(() => {
     const map = new Map<number, (typeof matrixDays)[number]>();
@@ -2995,7 +3002,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, [matrixDays]);
 
   const dailyBranchRows = useMemo(() => {
-    if (tableMode !== 'branch' || branchSubView !== 'daily') return [];
+    if (!dailyBranchReady) return [];
     // Effective work days in this selected month (Mon-Fri excluding Cambodian public holidays)
     const workDays = monthWorkDaysSummary.workDays > 0 ? monthWorkDaysSummary.workDays : (data?.targets?.workDaysInMonth ?? 21);
     const staffDailyTarget = data?.targets?.staffDailyTarget ?? 5;
@@ -3061,7 +3068,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         rating,
       };
     });
-  }, [tableMode, branchSubView, matrixTaskBranches, matrixDays, dailyBranchMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode]);
+  }, [dailyBranchReady, matrixTaskBranches, matrixDays, dailyBranchMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode]);
 
   const matrixDayTotals = useMemo(() => {
     if (dailyBranchRows.length === 0) {
@@ -3116,7 +3123,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     });
   }, [dailyBranchRows, dailySortKey, dailySortDir]);
 
-  const dailyBranchPg = usePager(sortedDailyBranchRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery]);
+  const dailyBranchPg = usePager(sortedDailyBranchRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery], `${tableMode}:${branchSubView}`);
 
   const stepDailyMonth = (direction: -1 | 1) => {
     const [yStr, mStr] = (dailyMatrixMonth || '').split('-');
@@ -3175,19 +3182,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return matrixTaskBranches.length;
   };
 
+  const dailyStaffReady = visitedDailyStaff || (tableMode === 'staff' && staffSubView === 'daily');
   const dailyStaffMap = useMemo(() => {
     const map = new Map<string, KpiDailyStaffRaw>();
-    if (tableMode !== 'staff' || staffSubView !== 'daily') return map;
+    if (!dailyStaffReady) return map;
     if (Array.isArray(data?.dailyStaff)) {
       for (const item of data.dailyStaff) {
         map.set(`${item.staffId}__${item.day}`, item);
       }
     }
     return map;
-  }, [tableMode, staffSubView, data?.dailyStaff]);
+  }, [dailyStaffReady, data?.dailyStaff]);
 
   const dailyStaffRows = useMemo(() => {
-    if (tableMode !== 'staff' || staffSubView !== 'daily') return [];
+    if (!dailyStaffReady) return [];
     const workDays = monthWorkDaysSummary.workDays > 0 ? monthWorkDaysSummary.workDays : (data?.targets?.workDaysInMonth ?? 21);
     const staffDailyTarget = data?.targets?.staffDailyTarget ?? 5;
     const monthlyTarget = Math.round(staffDailyTarget * workDays);
@@ -3251,7 +3259,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         rating,
       };
     });
-  }, [tableMode, staffSubView, matrixTaskStaff, matrixDays, dailyStaffMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode]);
+  }, [dailyStaffReady, matrixTaskStaff, matrixDays, dailyStaffMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode]);
 
   const matrixStaffDayTotals = useMemo(() => {
     if (dailyStaffRows.length === 0) {
@@ -3308,7 +3316,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     });
   }, [dailyStaffRows, dailyStaffSortKey, dailyStaffSortDir]);
 
-  const dailyStaffPg = usePager(sortedDailyStaffRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery]);
+  const dailyStaffPg = usePager(sortedDailyStaffRows.length, [dailyMatrixMonth, branchFilter, categoryFilter, taskFilter, deferredQuery], `${tableMode}:${staffSubView}`);
 
   const exportDailyStaffCsv = async () => {
     if (!matrixTaskStaff.length) return 0;
@@ -3383,8 +3391,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         staff: topStaff,
       };
     }
-    const monthStaff = data.monthlyStaff
-      .filter((ms) => ms.month === selectedTopMonth)
+    const primaryMonthStaff = data.monthlyStaff.filter((ms) => ms.month === selectedTopMonth);
+    const sourceMonthStaff =
+      primaryMonthStaff.length > 0
+        ? primaryMonthStaff
+        : ((allTimeKpi || getCachedKpiSummary(null, null))?.monthlyStaff || []).filter((ms) => ms.month === selectedTopMonth);
+    const monthStaff = sourceMonthStaff
       .map((ms) => {
         const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
         if (!dir) return null;
@@ -3460,7 +3472,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       branches: monthBranches.slice(0, 10),
       staff: monthStaff.slice(0, 10),
     };
-  }, [selectedTopMonth, data, branchRows, enrichedStaff, ruleMap, branchNameMap, ppDirectoryScope, isTaskMode]);
+  }, [selectedTopMonth, data, allTimeKpi, branchRows, enrichedStaff, ruleMap, branchNameMap, ppDirectoryScope, isTaskMode]);
 
   // ── Monthly KPI Matrix (12 calendar months Jan–Dec for the selected year, defaulting to current year) ──
   const availableMatrixYears = useMemo(() => {
@@ -3582,6 +3594,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const isMonthlySubView =
     (tableMode === 'branch' && branchSubView === 'monthly') ||
     (tableMode === 'staff' && staffSubView === 'monthly');
+  const monthlyReady = visitedMonthly || isMonthlySubView;
 
   const monthlyMatrixData = useMemo(() => {
     const emptyRes = {
@@ -3590,7 +3603,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       branchRows: [] as MonthlyMatrixRow[],
       levelCounts: { all: 0, field: 0, hoSupport: 0, teamLead: 0, management: 0 },
     };
-    if (!data || !isMonthlySubView) return emptyRes;
+    if (!data || !monthlyReady) return emptyRes;
 
     const monthSet = new Set(monthlyMatrixMeta.map((m) => m.ym));
     const latestMeta = monthlyMatrixMeta[monthlyMatrixMeta.length - 1];
@@ -3921,7 +3934,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [
     data,
-    isMonthlySubView,
+    monthlyReady,
     monthlyMatrixMeta,
     trackedMatrixMonthCount,
     ppDirectoryScope,
@@ -4072,7 +4085,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const monthlyPg = usePager(sortedMonthlyRows.length, [
     tableMode, branchSubView, staffSubView, branchFilter, categoryFilter, taskFilter, deferredQuery,
     staffLevelFilter, statusFilter, metricMode, monthlyMatrixYear,
-  ]);
+  ], `${tableMode}:${branchSubView}:${staffSubView}`);
 
   const exportMonthlyCsv = async () => {
     if (!sortedMonthlyRows.length) return 0;
@@ -4128,8 +4141,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return sortedMonthlyRows.length;
   };
 
-  const branchPg = usePager(statusFilteredBranches.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, statusFilter]);
-  const staffPg = usePager(statusFilteredStaff.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, staffLevelFilter, statusFilter]);
+  const branchPg = usePager(statusFilteredBranches.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, statusFilter], `${tableMode}:${branchSubView}`);
+  const staffPg = usePager(statusFilteredStaff.length, [period, customFrom, customTo, branchFilter, categoryFilter, taskFilter, deferredQuery, staffLevelFilter, statusFilter], `${tableMode}:${staffSubView}`);
 
   const effCustomLo = customFrom <= customTo ? customFrom : customTo;
   const effCustomHi = customFrom <= customTo ? customTo : customFrom;
@@ -4845,7 +4858,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5">
-            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-[#f4f7f7] border border-[#e3eceb] shrink-0 whitespace-nowrap" role="tablist" aria-label="KPI Views">
+            <div className={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`} role="tablist" aria-label="KPI Views">
             {navTabs.map((t) => {
               const active = view === t.id;
               const Icon = t.Icon;
@@ -4857,20 +4870,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   aria-selected={active}
                   onClick={() => handleViewChange(t.id)}
                   className={`group relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
-                    active ? 'text-[#14534d] font-bold' : 'text-[#52606d] hover:text-[#102a43] font-medium'
+                    active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
                   }`}
                 >
                   {active && (
                     <PillMotion
                       layoutId="kpi-view-pill"
                       aria-hidden
-                      className="absolute inset-0 rounded-full bg-[#e6f4f1] border border-[#bedfd9] shadow-[0_1px_3px_rgba(20,83,77,0.09)]"
+                      className={CAPSULE_PILL_CLS}
                       transition={SPRING}
                     />
                   )}
                   <Icon
                     className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${
-                      active ? 'text-[#0f766e]' : 'text-[#7b8794] group-hover:text-[#102a43]'
+                      active ? t.accentColor : 'text-slate-400 group-hover:text-slate-600'
                     }`}
                     aria-hidden
                   />
@@ -4878,7 +4891,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   {t.count !== undefined && (
                     <span
                       className={`relative z-10 font-figure tabular-nums text-[10px] px-1.5 py-0.5 rounded-full leading-none transition-colors ${
-                        active ? 'bg-white text-[#14534d] font-bold shadow-2xs' : 'bg-slate-900/5 text-slate-500 font-semibold'
+                        active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS
                       }`}
                     >
                       {t.count.toLocaleString()}
@@ -6254,49 +6267,25 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 </button>
               </div>
 
-              {/* Month Selector Pills */}
-              <div className={`${CAPSULE_TRACK_CLS} flex-wrap`} role="tablist" aria-label="Leaderboard month">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedTopMonth === 'ALL'}
-                  onClick={() => startMatrixTransition(() => setSelectedTopMonth('ALL'))}
-                  className={`relative px-3 py-1 rounded-full text-[11px] cursor-pointer transition-colors ${
-                    selectedTopMonth === 'ALL' ? CAPSULE_BTN_NAVY_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                  }`}
+              {/* Month Selector Dropdown */}
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50 hover:bg-slate-100/80 px-2.5 py-1.5 shadow-2xs transition-colors">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden />
+                <select
+                  aria-label="Leaderboard month"
+                  value={selectedTopMonth}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    startMatrixTransition(() => setSelectedTopMonth(v));
+                  }}
+                  className="bg-transparent text-xs font-semibold text-slate-800 outline-none cursor-pointer pr-1"
                 >
-                  {selectedTopMonth === 'ALL' && (
-                    <PillMotion
-                      layoutId="kpi-top10-month-pill"
-                      aria-hidden
-                      transition={SPRING}
-                      className={CAPSULE_PILL_CLS}
-                    />
-                  )}
-                  <span className="relative z-10">{activePeriodLabel}</span>
-                </button>
-                {availableMonths.slice(0, 6).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedTopMonth === m}
-                    onClick={() => startMatrixTransition(() => setSelectedTopMonth(m))}
-                    className={`relative px-3 py-1 rounded-full text-[11px] cursor-pointer transition-colors ${
-                      selectedTopMonth === m ? CAPSULE_BTN_NAVY_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
-                    }`}
-                  >
-                    {selectedTopMonth === m && (
-                      <PillMotion
-                        layoutId="kpi-top10-month-pill"
-                        aria-hidden
-                        transition={SPRING}
-                        className={CAPSULE_PILL_CLS}
-                      />
-                    )}
-                    <span className="relative z-10">{fmtMonth(m)}</span>
-                  </button>
-                ))}
+                  <option value="ALL">{activePeriodLabel}</option>
+                  {donutMonthOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {fmtMonth(m)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -8656,7 +8645,7 @@ type InstantTabItem<T extends string> = { id: T; title?: string; render: (active
  *  own redraw is one long piece of work that cannot pause for a paint). */
 function runAfterPaint(fn: () => void) {
   if (typeof requestAnimationFrame !== 'function') { fn(); return; }
-  requestAnimationFrame(() => { setTimeout(fn, 0); });
+  requestAnimationFrame(() => fn());
 }
 function useInstantValue<T>(value: T): [T, (v: T) => void] {
   const [shown, setShown] = useState(value);

@@ -30,14 +30,14 @@ export function useDrawLimit(windowKey: string): number {
  * Usage: const pg = usePager(rows.length, [query, filter]);  rows.slice(pg.start, pg.drawEnd)  <Pager pg={pg} />
  * (`end` is the page's real end; `drawEnd` is where drawing has reached, equal to `end` from the second frame on.)
  */
-export function usePager(total: number, resetOn: ReadonlyArray<unknown> = []) {
+export function usePager(total: number, resetOn: ReadonlyArray<unknown> = [], drawKey = '') {
   const [pageSize, setPageSize] = useState<number>(50);
   const [page, setPage] = useState(1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setPage(1); }, [pageSize, ...resetOn]);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const safe = Math.min(page, pages);
-  const limit = useDrawLimit(`${safe}|${pageSize}`);
+  const limit = useDrawLimit(`${safe}|${pageSize}|${drawKey}`);
   return useMemo(() => {
     const start = (safe - 1) * pageSize;
     const end = Math.min(total, safe * pageSize);

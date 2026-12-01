@@ -94,31 +94,27 @@ export function PillMotion({
       const dh = Math.abs(from.h - to.h);
 
       if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || dw > 0.5 || dh > 0.5) {
-        el.style.right = 'auto';
-        el.style.bottom = 'auto';
+        const sx = from.w / to.w;
+        const sy = from.h / to.h;
+        el.style.transformOrigin = '0 0';
+        el.style.willChange = 'transform';
         anim = el.animate(
           [
             {
-              transform: `translate3d(${dx}px, ${dy}px, 0)`,
-              width: `${from.w}px`,
-              height: `${from.h}px`,
+              transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
             },
             {
-              transform: 'translate3d(0, 0, 0)',
-              width: `${to.w}px`,
-              height: `${to.h}px`,
+              transform: 'translate3d(0, 0, 0) scale(1, 1)',
             },
           ],
           {
-            duration: 240,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            duration: 170,
+            easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)',
           },
         );
         anim.onfinish = () => {
-          el.style.right = '';
-          el.style.bottom = '';
-          el.style.width = '';
-          el.style.height = '';
+          el.style.transformOrigin = '';
+          el.style.willChange = '';
           el.style.transform = '';
         };
       }
@@ -134,7 +130,7 @@ export function PillMotion({
         if (live.w > 0) lastBoxes.set(layoutId, live);
       }
     };
-    const settle = window.setTimeout(remember, anim ? 320 : 400);
+    const settle = window.setTimeout(remember, anim ? 210 : 320);
 
     return () => {
       window.clearTimeout(settle);
@@ -142,6 +138,9 @@ export function PillMotion({
       if (anim) {
         anim.onfinish = null;
         anim.cancel();
+        el.style.transformOrigin = '';
+        el.style.willChange = '';
+        el.style.transform = '';
       }
     };
   }, [layoutId]);

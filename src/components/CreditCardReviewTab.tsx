@@ -453,131 +453,154 @@ export const CreditCardReviewTab: React.FC<Props> = ({ role, branches, triggerTo
 
       {loadError !== 'SETUP' && (<>
         <section className={REVIEW_FILTER_BAR_CLS} aria-label="Filters">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {viewMode === 'table' && (
-            <div className={REVIEW_TAB_GROUP_CLS} role="tablist" aria-label="Review status">
-              {REVIEW_TABS.map((t) => {
-                const active = review === t.v;
-                const n = tabCount(t.v);
-                const Icon = t.Icon;
-                return (
-                  <button
-                    key={t.label}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setReview(t.v)}
-                    className={`relative h-[30px] px-2.5 rounded-full text-[11px] cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 select-none whitespace-nowrap ${
-                      active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              {viewMode === 'table' && (
+              <div className={REVIEW_TAB_GROUP_CLS} role="tablist" aria-label="Review status">
+                {REVIEW_TABS.map((t) => {
+                  const active = review === t.v;
+                  const n = tabCount(t.v);
+                  const Icon = t.Icon;
+                  return (
+                    <button
+                      key={t.label}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setReview(t.v)}
+                      className={`relative h-[30px] px-2.5 rounded-full text-[11px] cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 select-none whitespace-nowrap ${
+                        active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                      }`}
+                    >
+                      {active && (
+                        <PillMotion
+                          layoutId="cc-review-pill"
+                          aria-hidden
+                          className={CAPSULE_PILL_CLS}
+                          transition={SPRING}
+                        />
+                      )}
+                      <Icon
+                        className={`w-3 h-3 shrink-0 relative z-10 transition-colors duration-150 ${t.accentColor}`}
+                        aria-hidden
+                      />
+                      <span className="relative z-10 whitespace-nowrap">{t.label}</span>
+                      {n !== undefined && (
+                        <span
+                          className={`font-figure tabular-nums text-[9.5px] px-1.5 py-[1px] rounded-full leading-tight relative z-10 transition-colors duration-150 ${
+                            active
+                              ? t.v === 'PENDING'
+                                ? CAPSULE_COUNT_WARN_ACTIVE_CLS
+                                : CAPSULE_COUNT_ACTIVE_CLS
+                              : CAPSULE_COUNT_INACTIVE_CLS
+                          }`}
+                        >
+                          {n.toLocaleString()}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              )}
+              {isAdmin && (
+                <div className="relative inline-flex items-center shrink-0">
+                  <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
+                  <select
+                    aria-label="Filter by region"
+                    value={region}
+                    onChange={(e) => {
+                      const next = e.target.value as FieldScope;
+                      setRegion(next);
+                      setBranchId('');
+                    }}
+                    className={`${REVIEW_SELECT_CLS} !pl-7 ${
+                      viewMode === 'board' ? 'w-[140px]' : 'max-w-[118px]'
+                    } ${
+                      region !== 'ALL'
+                        ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
+                        : ''
                     }`}
                   >
-                    {active && (
-                      <PillMotion
-                        layoutId="cc-review-pill"
-                        aria-hidden
-                        className={CAPSULE_PILL_CLS}
-                        transition={SPRING}
-                      />
-                    )}
-                    <Icon
-                      className={`w-3 h-3 shrink-0 relative z-10 transition-colors duration-150 ${t.accentColor}`}
-                      aria-hidden
-                    />
-                    <span className="relative z-10 whitespace-nowrap">{t.label}</span>
-                    {n !== undefined && (
-                      <span
-                        className={`font-figure tabular-nums text-[9.5px] px-1.5 py-[1px] rounded-full leading-tight relative z-10 transition-colors duration-150 ${
-                          active
-                            ? t.v === 'PENDING'
-                              ? CAPSULE_COUNT_WARN_ACTIVE_CLS
-                              : CAPSULE_COUNT_ACTIVE_CLS
-                            : CAPSULE_COUNT_INACTIVE_CLS
-                        }`}
-                      >
-                        {n.toLocaleString()}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                    <option value="ALL">All Regions</option>
+                    <option value="PHNOM_PENH">Phnom Penh</option>
+                    <option value="REGIONAL">Regional</option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
+                </div>
+              )}
+              {isAdmin && (
+                <div className="relative inline-flex items-center shrink-0">
+                  <select
+                    aria-label="Branch"
+                    value={branchId}
+                    onChange={(e) => setBranchId(e.target.value)}
+                    className={`${REVIEW_SELECT_CLS} ${
+                      viewMode === 'board' ? 'w-[188px]' : 'max-w-[132px]'
+                    } ${
+                      branchId ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
+                    }`}
+                  >
+                    <option value="">All branches</option>
+                    {region !== 'REGIONAL' && <option value="100">100 · Head Office</option>}
+                    {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.name}</option>)}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
+                </div>
+              )}
             </div>
-            )}
-            {isAdmin && (
-              <div className="relative inline-flex items-center shrink-0">
-                <MapPin className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-                <select
-                  aria-label="Filter by region"
-                  value={region}
-                  onChange={(e) => {
-                    const next = e.target.value as FieldScope;
-                    setRegion(next);
-                    setBranchId('');
-                  }}
-                  className={`${REVIEW_SELECT_CLS} !pl-7 max-w-[112px] ${
-                    region !== 'ALL'
-                      ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35'
-                      : ''
-                  }`}
-                >
-                  <option value="ALL">All Regions</option>
-                  <option value="PHNOM_PENH">Phnom Penh</option>
-                  <option value="REGIONAL">Regional</option>
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-              </div>
-            )}
-            {isAdmin && (
-              <div className="relative inline-flex items-center shrink-0">
-                <select
-                  aria-label="Branch"
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                  className={`${REVIEW_SELECT_CLS} max-w-[116px] ${
-                    branchId ? '!bg-sky-50/70 !text-[#155484] !border-[#155484]/35' : ''
-                  }`}
-                >
-                  <option value="">All branches</option>
-                  {region !== 'REGIONAL' && <option value="100">100 · Head Office</option>}
-                  {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.name}</option>)}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden />
-              </div>
-            )}
-            <div className="relative flex-1 min-w-[95px]">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
-              <input aria-label="Search credit card entries" value={query} onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search ID, customer…"
-                className={REVIEW_INPUT_CLS} />
-            </div>
-            <ClearFiltersButton compact active={filtersActive} onClear={clearAll} />
 
-            {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
-            {isSuper && pick.sel.size > 0 && (
-              <div
-                className="flex items-center gap-2.5 shrink-0 bg-rose-50/70 border border-rose-200/80 px-3 py-1 rounded-xl transition-all ml-auto"
-                aria-label="Selected records"
-              >
-                <span className="font-mono text-xs font-semibold text-rose-900">
-                  {pick.sel.size.toLocaleString()} Selected
-                </span>
-                <span className="text-slate-300 text-xs">|</span>
-                <button
-                  type="button"
-                  onClick={pick.clear}
-                  className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer"
-                >
-                  Clear selection
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDelOpen(true)}
-                  className="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-[0.985] transition-all"
-                >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden />
-                  Delete {pick.sel.size.toLocaleString()} permanently
-                </button>
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto">
+              <div className={`relative ${viewMode === 'board' ? 'flex-1 sm:flex-none sm:w-[280px] lg:w-[320px]' : 'flex-1 sm:w-[220px] lg:w-[250px]'}`}>
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden />
+                <input
+                  aria-label="Search credit card entries"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search ID, customer…"
+                  className={`${REVIEW_INPUT_CLS} ${query ? '!pr-7' : ''}`}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => { setQuery(''); setSearch(''); }}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-            )}
+              <ClearFiltersButton compact active={filtersActive} onClear={clearAll} />
+
+              {/* Inline Selection Actions — Keeps table frame completely stable with 0px layout shift */}
+              {isSuper && pick.sel.size > 0 && (
+                <div
+                  className="flex items-center gap-2.5 shrink-0 bg-rose-50/70 border border-rose-200/80 px-3 py-1 rounded-xl transition-all"
+                  aria-label="Selected records"
+                >
+                  <span className="font-mono text-xs font-semibold text-rose-900">
+                    {pick.sel.size.toLocaleString()} Selected
+                  </span>
+                  <span className="text-slate-300 text-xs">|</span>
+                  <button
+                    type="button"
+                    onClick={pick.clear}
+                    className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                  >
+                    Clear selection
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDelOpen(true)}
+                    className="px-3 py-1 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-[0.985] transition-all"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden />
+                    Delete {pick.sel.size.toLocaleString()} permanently
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           {masked && <p className="mt-2 text-[11px] text-slate-500">Account numbers are shown masked (last 4 digits). Head Office sees the full numbers.</p>}
         </section>
