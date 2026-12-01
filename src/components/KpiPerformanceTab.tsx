@@ -548,10 +548,9 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
   const effectivePaceRatio = showPacing ? Math.min(1, Math.max(0.01, pacingRatio)) : 1;
   const expectedPacePct = Math.round(effectivePaceRatio * 1000) / 10;
   const expectedPacePts = Math.round(safeTarget * effectivePaceRatio * 10) / 10;
-  const isAheadOfPace = safeTarget > 0 && safeActual >= expectedPacePts;
 
   const actualColor = isMet ? '#2d6a4f' : '#155484';
-  const paceColor = isMet ? '#10b981' : isAheadOfPace ? '#0284c7' : '#7ca2c1';
+  const paceColor = isMet ? '#10b981' : '#7ca2c1';
   const remainingColor = '#94a3b8';
   const actualFrac = safeTarget > 0 ? Math.min(1, safeActual / safeTarget) : 0;
   const paceFrac = showPacing ? Math.min(1, Math.max(0.01, effectivePaceRatio)) : 1;
@@ -634,20 +633,20 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
         });
       }
     } else if (showPacing && actualFrac > paceFrac + 0.004) {
-      // Ahead of pace: Baseline up to Pace (navy) | Ahead-of-Pace Lead (sky) | Remaining (slate)
-      out.push({
-        key: 'actual',
-        f0: 0,
-        f1: paceFrac,
-        color: actualColor,
-        title: `Actual Achievement: ${fmtPts(safeActual)} pts (${achievementPct}% of ${fmtPts(safeTarget)} target)`,
-      });
+      // Ahead of pace: Expected Pace (0 -> paceFrac, glacier steel) | Actual Lead Beyond Pace (paceFrac -> actualFrac, navy) | Remaining (slate)
       out.push({
         key: 'pace',
+        f0: 0,
+        f1: paceFrac,
+        color: paceColor,
+        title: `Expected Pace (Day ${elapsedWorkDays}/${totalWorkDays}): ${expectedPacePct}% (${fmtPts(expectedPacePts)} pts)`,
+      });
+      out.push({
+        key: 'actual',
         f0: paceFrac,
         f1: actualFrac,
-        color: paceColor,
-        title: `Ahead of Day ${elapsedWorkDays}/${totalWorkDays} Pace (+${fmtPts(safeActual - expectedPacePts)} pts vs ${expectedPacePct}%)`,
+        color: actualColor,
+        title: `Actual Achievement: ${fmtPts(safeActual)} pts (${achievementPct}% of ${fmtPts(safeTarget)} target · +${fmtPts(safeActual - expectedPacePts)} pts ahead of pace)`,
       });
       out.push({
         key: 'remaining',
@@ -693,7 +692,7 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
       const s = ringSlices.find((sl) => sl.key === k);
       return s ? (s.f0 + s.f1) / 2 : fallbackFrac;
     };
-    return [
+    const specs: KpiCalloutSpec[] = [
       {
         key: 'actual',
         rowKey: 'actual',
@@ -704,27 +703,30 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
         pctColor: isMet ? '#047857' : '#1e6091',
         midFrac: isMet ? 0.25 : sliceMid('actual', Math.max(0.08, actualFrac / 2)),
       },
-      {
+    ];
+    if (showPacing) {
+      specs.push({
         key: 'pace',
         rowKey: 'pace',
-        label: showPacing ? `Pace (Day ${elapsedWorkDays}/${totalWorkDays})` : 'Target Pace',
+        label: `Pace (Day ${elapsedWorkDays}/${totalWorkDays})`,
         pctText: `${expectedPacePct}%`,
         subText: `${fmtPts(expectedPacePts)} pts`,
         color: paceColor,
-        pctColor: isMet ? '#047857' : isAheadOfPace ? '#0284c7' : '#476d8c',
+        pctColor: isMet ? '#047857' : '#476d8c',
         midFrac: sliceMid('pace', Math.min(0.92, effectivePaceRatio)),
-      },
-      {
-        key: 'remaining',
-        rowKey: 'target',
-        label: isMet ? 'Surplus' : 'Remaining',
-        pctText: isMet ? `+${fmtPts(surplusPts)}` : `${gapPct}%`,
-        subText: isMet ? 'above target' : `${fmtPts(gapPts)} left`,
-        color: isMet ? '#10b981' : remainingColor,
-        pctColor: isMet ? '#047857' : '#475569',
-        midFrac: isMet ? 0.85 : sliceMid('remaining', 0.9),
-      },
-    ];
+      });
+    }
+    specs.push({
+      key: 'remaining',
+      rowKey: 'target',
+      label: isMet ? 'Surplus' : 'Remaining',
+      pctText: isMet ? `+${fmtPts(surplusPts)}` : `${gapPct}%`,
+      subText: isMet ? 'above target' : `${fmtPts(gapPts)} left`,
+      color: isMet ? '#10b981' : remainingColor,
+      pctColor: isMet ? '#047857' : '#475569',
+      midFrac: isMet ? 0.85 : sliceMid('remaining', 0.9),
+    });
+    return specs;
   })();
 
   const calloutLayouts = (() => {
@@ -811,7 +813,7 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
         top: showPacing ? `PACE · DAY ${elapsedWorkDays}/${totalWorkDays}` : 'TARGET PACE',
         sub: `${fmtPts(expectedPacePts)} pts`,
         dot: paceColor,
-        pillCls: isMet ? 'bg-emerald-50 text-emerald-700' : isAheadOfPace ? 'bg-sky-50 text-sky-700' : 'bg-[#7ca2c1]/15 text-[#476d8c]',
+        pillCls: isMet ? 'bg-emerald-50 text-emerald-700' : 'bg-[#7ca2c1]/15 text-[#476d8c]',
       };
     }
     if (isTargetHovered) {
@@ -5154,7 +5156,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               targetLabel={activeTargets.label}
               actualPoints={totals.totalPoints}
               targetPoints={totals.totalBranchTargetPoints}
-              showPacing={period === 'MONTH' || period === 'ALL'}
+              showPacing={period === 'MONTH'}
               pacingRatio={pacingInfo.pacingRatio}
               elapsedWorkDays={pacingInfo.elapsedWorkDays}
               totalWorkDays={pacingInfo.totalWorkDays}
