@@ -513,6 +513,9 @@ interface KpiTargetComparisonDonutProps {
   pacingRatio: number;
   elapsedWorkDays: number;
   totalWorkDays: number;
+  selectedMonth?: string;
+  monthOptions?: string[];
+  onSelectMonth?: (ym: string) => void;
 }
 
 const KT_VB_W = 592;
@@ -534,6 +537,9 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
   pacingRatio,
   elapsedWorkDays,
   totalWorkDays,
+  selectedMonth,
+  monthOptions,
+  onSelectMonth,
 }) => {
   const [hoveredKey, setHoveredKey] = useState<'actual' | 'remaining' | 'pace' | 'target' | null>(null);
   const shadowFilterId = useId();
@@ -852,6 +858,20 @@ const KpiTargetComparisonDonut = React.memo<KpiTargetComparisonDonutProps>(({
             {targetTitle} vs Actual Achievement{' '}
             <span className="text-slate-400 font-normal">· {periodLabel}</span>
           </h3>
+          {monthOptions && monthOptions.length > 0 && selectedMonth && onSelectMonth && (
+            <select
+              aria-label="Select month for Monthly Target"
+              value={selectedMonth}
+              onChange={(e) => onSelectMonth(e.target.value)}
+              className="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200/90 outline-none cursor-pointer transition-colors"
+            >
+              {monthOptions.map((m) => (
+                <option key={m} value={m}>
+                  {fmtMonth(m)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <p className="text-[11px] text-slate-500 truncate mt-0.5">
           Achievement &amp; pace share · Target <span className="font-figure font-semibold text-slate-700">{fmtPts(safeTarget)} pts</span>
@@ -1167,6 +1187,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
+  const [donutMonth, setDonutMonth] = useState<string>(() => todayPP().slice(0, 7));
   const [dailySortKey, setDailySortKey] = useState<string>('monthTotalTasks');
   const [dailySortDir, setDailySortDir] = useState<'asc' | 'desc'>('desc');
   const [dailyStaffSortKey, setDailyStaffSortKey] = useState<string>('monthTotalTasks');
@@ -2783,8 +2804,158 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     });
     const now = new Date();
     set.add(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+    set.add(todayPP().slice(0, 7));
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [data?.monthly, data?.monthlyStaff, data?.dailyBranch, data?.dailyStaff]);
+
+  const donutMonthOptions = useMemo(() => {
+    const set = new Set<string>(availableMonths);
+    const cachedAll = getCachedKpiSummary(null, null);
+    (cachedAll?.monthly || []).forEach((m) => { if (m.period) set.add(m.period); });
+    (cachedAll?.monthlyStaff || []).forEach((m) => { if (m.month) set.add(m.month); });
+    set.add(todayPP().slice(0, 7));
+    if (donutMonth) set.add(donutMonth);
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [availableMonths, donutMonth]);
+
+  const donutStats = useMemo(() => {
+    const todayIso = todayPP();
+    const curYm = todayIso.slice(0, 7);
+    const targetYm = donutMonth || curYm;
+    const [yStr, mStr] = targetYm.split('-');
+    const viewYear = parseInt(yStr, 10) || parseInt(curYm.slice(0, 4), 10);
+    const viewMonth = parseInt(mStr, 10) || parseInt(curYm.slice(5, 7), 10);
+    const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+    const excludeHolidays = data?.targets?.excludeHolidays !== false;
+    const monSat = data?.targets?.workingDaysMode === 'mon_sat';
+
+    let totalWorkDays = 0;
+    let workDaysSoFar = 0;
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const dateObj = new Date(viewYear, viewMonth - 1, dayNum);
+      const isoDay = `${viewYear}-${String(viewMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const dow = dateObj.getDay();
+      const isWeekend = dow === 0 || (!monSat && dow === 6);
+      const isHoliday = Boolean(getCambodiaHoliday(isoDay));
+      const isWorkDay = !isWeekend && !(excludeHolidays && isHoliday);
+      if (isWorkDay) {
+        totalWorkDays += 1;
+        if (isoDay <= todayIso) workDaysSoFar += 1;
+      }
+    }
+    if (totalWorkDays <= 0) {
+      const summary = getMonthWorkDaysSummary(viewYear, viewMonth);
+      totalWorkDays = summary.workDays > 0 ? summary.workDays : (data?.targets?.workDaysInMonth ?? 21);
+    }
+
+    let elapsedWorkDays = 1;
+    if (targetYm < curYm) {
+      elapsedWorkDays = totalWorkDays;
+    } else if (targetYm > curYm) {
+      elapsedWorkDays = 1;
+    } else {
+      elapsedWorkDays = Math.max(1, Math.min(totalWorkDays, workDaysSoFar));
+    }
+    const pacingRatio = Math.min(1, Math.max(0.01, elapsedWorkDays / Math.max(1, totalWorkDays)));
+
+    // Monthly target points for current branch/filter scope
+    const monthlyStaffTarget = data?.targets?.staffMonthlyTarget ?? activeTargets.staff;
+    const targetPoints = filteredBranches.reduce(
+      (acc, b) => acc + Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount) * monthlyStaffTarget,
+      0
+    );
+
+    // Month-specific actual points from monthlyStaff (falling back to all-time cache if narrowed period excludes targetYm)
+    const primaryRows = (data?.monthlyStaff || []).filter((ms) => ms.month === targetYm);
+    const useCacheFallback = primaryRows.length === 0 && period !== 'ALL' && !(period === 'MONTH' && targetYm === curYm);
+    const monthRows = useCacheFallback
+      ? (getCachedKpiSummary(null, null)?.monthlyStaff || []).filter((ms) => ms.month === targetYm)
+      : primaryRows;
+
+    const q = deferredQuery.trim().toLowerCase();
+    const branchAcc = new Map<string, { branchId: string; branchName: string; raw: KpiRawCounts }>();
+    for (const ms of monthRows) {
+      const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+      if (!dir) continue;
+      const canonBranch = dir.branchId || ms.branchId || 'UNASSIGNED';
+      const canonName = branchNameMap.get(canonBranch) || ms.branchName || canonBranch;
+      if (branchFilter && canonBranch !== branchFilter) continue;
+      if (q && !`${canonBranch} ${canonName}`.toLowerCase().includes(q)) continue;
+      let b = branchAcc.get(canonBranch);
+      if (!b) {
+        b = {
+          branchId: canonBranch,
+          branchName: canonName,
+          raw: {
+            posInstall: 0, posReplace: 0, posBattery: 0,
+            sbInstall: 0, sbReplace: 0, sbMaint: 0, sbReturn: 0,
+            khqrInstall: 0, khqrReplace: 0, khqrMaterials: 0,
+            ccPrimary: 0, ccSupp: 0,
+          },
+        };
+        branchAcc.set(canonBranch, b);
+      }
+      b.raw.posInstall += ms.posInstall;
+      b.raw.posReplace += ms.posReplace;
+      b.raw.posBattery += ms.posBattery;
+      b.raw.sbInstall += ms.sbInstall;
+      b.raw.sbReplace += ms.sbReplace;
+      b.raw.sbMaint += ms.sbMaint;
+      b.raw.sbReturn += ms.sbReturn;
+      b.raw.khqrInstall += ms.khqrInstall;
+      b.raw.khqrReplace += ms.khqrReplace;
+      b.raw.khqrMaterials += ms.khqrMaterials;
+      b.raw.ccPrimary += ms.ccPrimary;
+      b.raw.ccSupp += ms.ccSupp;
+      b.raw.adjPts = (b.raw.adjPts || 0) + (ms.adjPts || 0);
+      b.raw.adjBooth = (b.raw.adjBooth || 0) + (ms.adjBooth || 0);
+      b.raw.boPos = (b.raw.boPos || 0) + (ms.boPos || 0);
+      b.raw.boSb = (b.raw.boSb || 0) + (ms.boSb || 0);
+      b.raw.boKhqr = (b.raw.boKhqr || 0) + (ms.boKhqr || 0);
+      b.raw.boCc = (b.raw.boCc || 0) + (ms.boCc || 0);
+      b.raw.boMv = (b.raw.boMv || 0) + (ms.boMv || 0);
+      addExtraCounts(b.raw, ms);
+    }
+
+    let actualPoints = 0;
+    branchAcc.forEach((b) => {
+      const pts = computeKpiPoints(b.raw, ruleMap, SPLIT_BOOTH);
+      if (categoryFilter === 'POS Terminal' && pts.posTasks === 0) return;
+      if (categoryFilter === 'Sound Box' && pts.sbTasks === 0) return;
+      if (categoryFilter === 'KHQR' && pts.khqrTasks === 0) return;
+      if (categoryFilter === 'Credit Card' && pts.ccTasks === 0) return;
+      if (categoryFilter === 'Merchant Visit' && pts.mvTasks === 0) return;
+      if (categoryFilter === 'Booth Event' && pts.boothTasks === 0) return;
+      actualPoints += pts.totalPoints;
+    });
+    actualPoints = Math.round(actualPoints * 10) / 10;
+
+    return {
+      month: targetYm,
+      periodLabel: fmtMonth(targetYm),
+      actualPoints,
+      targetPoints,
+      elapsedWorkDays,
+      totalWorkDays,
+      pacingRatio,
+    };
+  }, [
+    donutMonth,
+    data?.monthlyStaff,
+    data?.targets?.excludeHolidays,
+    data?.targets?.workingDaysMode,
+    data?.targets?.workDaysInMonth,
+    data?.targets?.staffMonthlyTarget,
+    activeTargets.staff,
+    filteredBranches,
+    period,
+    deferredQuery,
+    ppDirectoryScope,
+    branchNameMap,
+    branchFilter,
+    ruleMap,
+    categoryFilter,
+  ]);
 
   const dailyBranchMap = useMemo(() => {
     const map = new Map<string, KpiDailyBranchRaw>();
@@ -3964,6 +4135,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       setSelectedTopMonth('ALL');
       if (clampedLo.slice(0, 7) === clampedHi.slice(0, 7)) {
         setDailyMatrixMonth(clampedLo.slice(0, 7));
+        setDonutMonth(clampedLo.slice(0, 7));
       }
     });
   };
@@ -3972,6 +4144,13 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     startMatrixTransition(() => {
       setPeriod(p);
       setSelectedTopMonth('ALL');
+      if (p === 'MONTH') {
+        setDonutMonth(todayPP().slice(0, 7));
+      } else if (p === 'LAST') {
+        const [yy, mm] = todayPP().split('-').map(Number);
+        const prev = new Date(yy, mm - 2, 1);
+        setDonutMonth(`${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`);
+      }
     });
     setPeriodMenuOpen(false);
   };
@@ -5152,14 +5331,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
             {/* Chart 2 (5 cols): Monthly Target vs Actual Achievement & Pace Donut */}
             <KpiTargetComparisonDonut
-              periodLabel={activePeriodLabel}
-              targetLabel={activeTargets.label}
-              actualPoints={totals.totalPoints}
-              targetPoints={totals.totalBranchTargetPoints}
-              showPacing={period === 'MONTH'}
-              pacingRatio={pacingInfo.pacingRatio}
-              elapsedWorkDays={pacingInfo.elapsedWorkDays}
-              totalWorkDays={pacingInfo.totalWorkDays}
+              periodLabel={donutStats.periodLabel}
+              targetLabel="Monthly target"
+              actualPoints={donutStats.actualPoints}
+              targetPoints={donutStats.targetPoints}
+              showPacing
+              pacingRatio={donutStats.pacingRatio}
+              elapsedWorkDays={donutStats.elapsedWorkDays}
+              totalWorkDays={donutStats.totalWorkDays}
+              selectedMonth={donutStats.month}
+              monthOptions={donutMonthOptions}
+              onSelectMonth={setDonutMonth}
             />
           </div>
         </section>
