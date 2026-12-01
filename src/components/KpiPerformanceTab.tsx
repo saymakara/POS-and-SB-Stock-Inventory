@@ -25,7 +25,7 @@ import { normalizeStaffName } from '../utils/staffUtils';
 import { isPhnomPenhBranch } from '../utils/fieldScope';
 import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
-  KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary,
+  KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
   KpiDailyBranchRaw, KpiDailyStaffRaw, KpiTimeBucketRaw,
 } from '../services/kpiService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
@@ -1099,7 +1099,7 @@ interface Props {
 
 export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branches, users = [], triggerToast }) => {
   const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
-  const [period, setPeriod] = useState<KpiPeriod>('ALL');
+  const [period, setPeriod] = useState<KpiPeriod>('MONTH');
   const [customFrom, setCustomFrom] = useState<string>(() => todayPP());
   const [customTo, setCustomTo] = useState<string>(() => todayPP());
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
@@ -2808,15 +2808,28 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [data?.monthly, data?.monthlyStaff, data?.dailyBranch, data?.dailyStaff]);
 
+  const [allTimeKpi, setAllTimeKpi] = useState<KpiDashboardData | null>(() => getCachedKpiSummary(null, null) || null);
+  useEffect(() => {
+    let alive = true;
+    if (period === 'ALL' && data) {
+      setAllTimeKpi(data);
+      return () => { alive = false; };
+    }
+    void prefetchKpi().then((d) => {
+      if (alive && d) setAllTimeKpi(d);
+    });
+    return () => { alive = false; };
+  }, [period, data]);
+
   const donutMonthOptions = useMemo(() => {
     const set = new Set<string>(availableMonths);
-    const cachedAll = getCachedKpiSummary(null, null);
+    const cachedAll = allTimeKpi || getCachedKpiSummary(null, null);
     (cachedAll?.monthly || []).forEach((m) => { if (m.period) set.add(m.period); });
     (cachedAll?.monthlyStaff || []).forEach((m) => { if (m.month) set.add(m.month); });
     set.add(todayPP().slice(0, 7));
     if (donutMonth) set.add(donutMonth);
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [availableMonths, donutMonth]);
+  }, [availableMonths, allTimeKpi, donutMonth]);
 
   const donutStats = useMemo(() => {
     const todayIso = todayPP();
@@ -2869,7 +2882,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const primaryRows = (data?.monthlyStaff || []).filter((ms) => ms.month === targetYm);
     const useCacheFallback = primaryRows.length === 0 && period !== 'ALL' && !(period === 'MONTH' && targetYm === curYm);
     const monthRows = useCacheFallback
-      ? (getCachedKpiSummary(null, null)?.monthlyStaff || []).filter((ms) => ms.month === targetYm)
+      ? ((allTimeKpi || getCachedKpiSummary(null, null))?.monthlyStaff || []).filter((ms) => ms.month === targetYm)
       : primaryRows;
 
     const q = deferredQuery.trim().toLowerCase();
@@ -2941,6 +2954,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [
     donutMonth,
+    allTimeKpi,
     data?.monthlyStaff,
     data?.targets?.excludeHolidays,
     data?.targets?.workingDaysMode,
@@ -4163,9 +4177,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     applyCustomDates(nextFrom, nextTo > today ? today : nextTo);
   };
 
-  const filtersActive = period !== 'ALL' || !!branchFilter || categoryFilter !== 'ALL' || !!query || statusFilter !== 'ALL';
+  const filtersActive = period !== 'MONTH' || !!branchFilter || categoryFilter !== 'ALL' || !!query || statusFilter !== 'ALL';
   const clearAll = () => {
-    setPeriod('ALL');
+    setPeriod('MONTH');
+    setDonutMonth(todayPP().slice(0, 7));
     setCustomFrom(today);
     setCustomTo(today);
     setPeriodMenuOpen(false);
@@ -4657,10 +4672,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       {activePeriodLabel} · {activeTargets.label}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {period !== 'ALL' && (
+                      {period !== 'MONTH' && (
                         <button
                           type="button"
-                          onClick={() => selectPresetPeriod('ALL')}
+                          onClick={() => selectPresetPeriod('MONTH')}
                           className="btn-press px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
                         >
                           Reset
