@@ -4845,7 +4845,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5">
-            <div className={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`} role="tablist" aria-label="KPI Views">
+            <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-[#f4f7f7] border border-[#e3eceb] shrink-0 whitespace-nowrap" role="tablist" aria-label="KPI Views">
             {navTabs.map((t) => {
               const active = view === t.id;
               const Icon = t.Icon;
@@ -4857,20 +4857,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   aria-selected={active}
                   onClick={() => handleViewChange(t.id)}
                   className={`group relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5 ${
-                    active ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                    active ? 'text-[#14534d] font-bold' : 'text-[#52606d] hover:text-[#102a43] font-medium'
                   }`}
                 >
                   {active && (
                     <PillMotion
                       layoutId="kpi-view-pill"
                       aria-hidden
-                      className={CAPSULE_PILL_CLS}
+                      className="absolute inset-0 rounded-full bg-[#e6f4f1] border border-[#bedfd9] shadow-[0_1px_3px_rgba(20,83,77,0.09)]"
                       transition={SPRING}
                     />
                   )}
                   <Icon
                     className={`w-3.5 h-3.5 relative z-10 shrink-0 transition-colors ${
-                      active ? t.accentColor : 'text-slate-400 group-hover:text-slate-600'
+                      active ? 'text-[#0f766e]' : 'text-[#7b8794] group-hover:text-[#102a43]'
                     }`}
                     aria-hidden
                   />
@@ -4878,7 +4878,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                   {t.count !== undefined && (
                     <span
                       className={`relative z-10 font-figure tabular-nums text-[10px] px-1.5 py-0.5 rounded-full leading-none transition-colors ${
-                        active ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS
+                        active ? 'bg-white text-[#14534d] font-bold shadow-2xs' : 'bg-slate-900/5 text-slate-500 font-semibold'
                       }`}
                     >
                       {t.count.toLocaleString()}
