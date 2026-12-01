@@ -6,19 +6,19 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import type { HTMLMotionProps } from 'motion/react';
 
-/** Shared White iOS Capsule (Style #1) segmented-control tokens used across the portal. */
+/** Shared Apple Titanium Pearl (#23) capsule segmented-control tokens used across the portal. */
 export const CAPSULE_TRACK_CLS =
-  'relative inline-flex items-center p-1 rounded-full bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 gap-0.5 select-none';
+  'relative inline-flex items-center p-1 rounded-full bg-[#e7ebf0] dark:bg-slate-800/90 border border-[#dbe0e7] dark:border-slate-700/80 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] gap-0.5 select-none';
 export const CAPSULE_TRACK_COMPACT_CLS =
-  'relative inline-flex items-center p-0.5 rounded-full bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 gap-0.5 select-none';
+  'relative inline-flex items-center p-0.5 rounded-full bg-[#e7ebf0] dark:bg-slate-800/90 border border-[#dbe0e7] dark:border-slate-700/80 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] gap-0.5 select-none';
 export const CAPSULE_PILL_CLS =
-  'absolute inset-0 rounded-full bg-white dark:bg-slate-700 shadow-[0_1px_4px_rgba(15,23,42,0.12)] z-0 pointer-events-none';
-export const CAPSULE_BTN_ACTIVE_CLS = 'text-slate-900 dark:text-white font-bold';
+  'absolute inset-0 rounded-full bg-gradient-to-b from-white to-[#f5f7fa] dark:from-slate-700 dark:to-slate-700 border border-slate-900/[0.09] dark:border-slate-600 shadow-[0_2px_6px_-1px_rgba(15,23,42,0.11),inset_0_1px_0_#ffffff] dark:shadow-[0_1px_4px_rgba(15,23,42,0.25)] z-0 pointer-events-none';
+export const CAPSULE_BTN_ACTIVE_CLS = 'text-[#0b1f33] dark:text-white font-bold';
 export const CAPSULE_BTN_NAVY_ACTIVE_CLS = 'text-[#002F4A] dark:text-white font-bold';
 export const CAPSULE_BTN_INACTIVE_CLS =
-  'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium';
+  'text-[#55606e] dark:text-slate-300 hover:text-[#1d1d1f] dark:hover:text-white font-medium';
 export const CAPSULE_COUNT_ACTIVE_CLS =
-  'bg-slate-100 text-[#002F4A] border border-slate-200/80 font-bold dark:bg-slate-600 dark:text-white dark:border-slate-500';
+  'bg-[#ebf0f5] text-[#0b1f33] border border-[#dce3ec] font-bold dark:bg-slate-600 dark:text-white dark:border-slate-500';
 export const CAPSULE_COUNT_WARN_ACTIVE_CLS =
   'bg-amber-100 text-amber-800 border border-amber-200/80 font-bold dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30';
 export const CAPSULE_COUNT_INACTIVE_CLS =
