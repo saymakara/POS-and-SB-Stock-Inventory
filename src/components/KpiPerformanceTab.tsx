@@ -1405,6 +1405,19 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   useEffect(() => { void load(); }, [load]);
 
+  const [allTimeKpi, setAllTimeKpi] = useState<KpiDashboardData | null>(() => getCachedKpiSummary(null, null) || null);
+  useEffect(() => {
+    let alive = true;
+    if (period === 'ALL' && data) {
+      setAllTimeKpi(data);
+      return () => { alive = false; };
+    }
+    void prefetchKpi().then((d) => {
+      if (alive && d) setAllTimeKpi(d);
+    });
+    return () => { alive = false; };
+  }, [period, data]);
+
   useEffect(() => {
     // (25 Nov 2026) one shared refresh rule with the Dashboard (see createRefreshScheduler)
     const refresh = createRefreshScheduler(() => { void loadImpl(true); });
@@ -2404,7 +2417,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, [filteredBranches, filteredStaff, ruleMap, activeTargets]);
 
   const timeSeries = useMemo(() => {
-    if (!data) return [];
+    const useRollingHistory = period === 'MONTH' && Boolean(allTimeKpi);
+    const seriesData = useRollingHistory ? allTimeKpi : data;
+    const seriesPeriod: KpiPeriod = useRollingHistory ? 'ALL' : period;
+    const seriesRange = useRollingHistory ? { from: null, to: null } : range;
+    if (!seriesData) return [];
 
     type SeriesBucket = KpiTimeBucketRaw & {
       posPoints: number;
@@ -2450,9 +2467,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
     let enriched: SeriesBucket[] = [];
 
-    if ((granularity === 'monthly' || granularity === 'quarterly') && Array.isArray(data.monthlyStaff) && data.monthlyStaff.length > 0) {
+    if ((granularity === 'monthly' || granularity === 'quarterly') && Array.isArray(seriesData.monthlyStaff) && seriesData.monthlyStaff.length > 0) {
       const buckets = new Map<string, { raw: KpiTimeBucketRaw; branches: Set<string>; staff: Set<string> }>();
-      for (const ms of data.monthlyStaff) {
+      for (const ms of seriesData.monthlyStaff) {
         const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
         if (!dir) continue;
         if (!isAdmin && userBranchId && dir.branchId !== userBranchId) continue;
@@ -2494,7 +2511,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           activeStaff: sSet.size,
           ...computeKpiPoints(raw, ruleMap, SPLIT_BOOTH),
         }));
-    } else if ((granularity === 'daily' || granularity === 'weekly') && Array.isArray(data.dailyStaff) && data.dailyStaff.length > 0) {
+    } else if ((granularity === 'daily' || granularity === 'weekly') && Array.isArray(seriesData.dailyStaff) && seriesData.dailyStaff.length > 0) {
       const posRate = totals.posTasks > 0 ? totals.posPoints / totals.posTasks : (rulePts(ruleMap, 'POS_INSTALL') || 2);
       const sbRate = totals.sbTasks > 0 ? totals.sbPoints / totals.sbTasks : (rulePts(ruleMap, 'SB_INSTALL') || 1);
       const khqrRate = totals.khqrTasks > 0 ? totals.khqrPoints / totals.khqrTasks : (rulePts(ruleMap, 'KHQR_INSTALL') || 1);
@@ -2514,9 +2531,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         boothTasks: number;
       }>();
 
-      const rangeFromYmd = range.from ? ppYmdOf(range.from) : '';
-      const rangeToYmd = range.to ? ppYmdOf(range.to) : '';
-      for (const ds of data.dailyStaff) {
+      const rangeFromYmd = seriesRange.from ? ppYmdOf(seriesRange.from) : '';
+      const rangeToYmd = seriesRange.to ? ppYmdOf(seriesRange.to) : '';
+      for (const ds of seriesData.dailyStaff) {
         if (!ds.day) continue;
         if (rangeFromYmd && ds.day < rangeFromYmd) continue;
         if (rangeToYmd && ds.day >= rangeToYmd) continue;
@@ -2582,8 +2599,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (granularity === 'daily') {
         const contiguous = buildDailyContiguousSeries(
           Array.from(buckets.keys()).map((d) => emptyRawBucket(d)),
-          period,
-          range
+          seriesPeriod,
+          seriesRange
         );
         enriched = contiguous.map((c) => toBucket(c.period, buckets.get(c.period)));
       } else {
@@ -2592,18 +2609,18 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           .map((b) => toBucket(b.period, b));
       }
     } else {
-      const rawDailyFilled = buildDailyContiguousSeries(data.daily, period, range);
+      const rawDailyFilled = buildDailyContiguousSeries(seriesData.daily, seriesPeriod, seriesRange);
       const src =
         granularity === 'daily' ? rawDailyFilled :
-        granularity === 'weekly' ? data.weekly :
-        granularity === 'quarterly' ? data.quarterly :
-        data.monthly;
+        granularity === 'weekly' ? seriesData.weekly :
+        granularity === 'quarterly' ? seriesData.quarterly :
+        seriesData.monthly;
       enriched = src.map((row) => ({
         ...row,
         ...computeKpiPoints(row, ruleMap, SPLIT_BOOTH),
       }));
     }
-    const workingDaysMode = data?.targets?.workingDaysMode;
+    const workingDaysMode = seriesData?.targets?.workingDaysMode;
     const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
     const mapped = enriched.map((row, idx) => {
       const prev = enriched[idx + 1];
@@ -2737,7 +2754,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       const numB = Number(bv) || 0;
       return timelineSortDir === 'asc' ? numA - numB : numB - numA;
     });
-  }, [data, granularity, period, range, ruleMap, timelineSortKey, timelineSortDir, ppDirectoryScope, totals, isAdmin, userBranchId, branchFilter, isTaskMode]);
+  }, [data, allTimeKpi, granularity, period, range, ruleMap, timelineSortKey, timelineSortDir, ppDirectoryScope, totals, isAdmin, userBranchId, branchFilter, isTaskMode]);
 
   const subCategoryBreakdown = useMemo(
     () => buildSubCategoryItems(totals.raw, ruleMap, false),
@@ -2807,19 +2824,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     set.add(todayPP().slice(0, 7));
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [data?.monthly, data?.monthlyStaff, data?.dailyBranch, data?.dailyStaff]);
-
-  const [allTimeKpi, setAllTimeKpi] = useState<KpiDashboardData | null>(() => getCachedKpiSummary(null, null) || null);
-  useEffect(() => {
-    let alive = true;
-    if (period === 'ALL' && data) {
-      setAllTimeKpi(data);
-      return () => { alive = false; };
-    }
-    void prefetchKpi().then((d) => {
-      if (alive && d) setAllTimeKpi(d);
-    });
-    return () => { alive = false; };
-  }, [period, data]);
 
   const donutMonthOptions = useMemo(() => {
     const set = new Set<string>(availableMonths);
