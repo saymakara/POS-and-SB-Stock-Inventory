@@ -94,7 +94,7 @@ async function api(route) {
 
   // ---- set points, switch on: the New mark goes
   const row = p.locator('tr', { hasText: 'POS Offline Count' });
-  await row.locator('input[type=number]').fill('1'); await row.getByRole('button', { name: /Save/ }).click(); await sleep(800);
+  await row.locator('input[aria-label^="Points for"]').fill('1'); await row.getByRole('button', { name: /Save/ }).click(); await sleep(800);
   await row.getByRole('button', { name: 'Inactive' }).click(); await sleep(800);
   const saves = calls.filter((c) => c[0] === 'save');
   ok(saves.some((c) => c[1].code === 'MV_POS_OFFLINE_COUNT' && c[1].points === 1) && saves.some((c) => c[1].code === 'MV_POS_OFFLINE_COUNT' && c[1].active === true), 'points and Active saved with kpi_save_rule');
