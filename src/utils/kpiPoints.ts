@@ -163,3 +163,73 @@ export function computeKpiPoints(c: KpiRawCounts, ruleMap: Map<string, KpiPointR
     totalPoints,
   };
 }
+
+/* ───────────── (2 Dec 2026) Phnom Penh and Regional points in one total ───────────── */
+
+/** Adds every count of `src` into `target` (task counts, booth points, the "extra" task counts). */
+export function addRawCounts(target: KpiRawCounts, src: KpiRawCounts): void {
+  const t = target as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(src as unknown as Record<string, unknown>)) {
+    if (k === 'extra' || typeof v !== 'number') continue;
+    if (typeof t[k] === 'number' || t[k] === undefined) t[k] = ((t[k] as number) || 0) + v;
+  }
+  if (src.extra) {
+    const x = target.extra || (target.extra = {});
+    for (const [k, n] of Object.entries(src.extra)) x[k] = (x[k] || 0) + (Number(n) || 0);
+  }
+}
+
+/** An empty set of counts. */
+export const emptyRawCounts = (): KpiRawCounts => ({
+  posInstall: 0, posReplace: 0, posBattery: 0,
+  sbInstall: 0, sbReplace: 0, sbMaint: 0, sbReturn: 0,
+  khqrInstall: 0, khqrReplace: 0, khqrMaterials: 0,
+  ccPrimary: 0, ccSupp: 0,
+});
+
+/** `a` minus `b` (counts only), for "all staff" minus "Regional staff". */
+export function subtractRawCounts(a: KpiRawCounts, b: KpiRawCounts): KpiRawCounts {
+  const out = emptyRawCounts();
+  addRawCounts(out, a);
+  const o = out as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(b as unknown as Record<string, unknown>)) {
+    if (k === 'extra' || typeof v !== 'number') continue;
+    o[k] = ((o[k] as number) || 0) - v;
+  }
+  if (b.extra) {
+    const x = out.extra || (out.extra = {});
+    for (const [k, n] of Object.entries(b.extra)) x[k] = (x[k] || 0) - (Number(n) || 0);
+  }
+  return out;
+}
+
+/** Two point results added together. */
+export function addComputedPoints(a: ComputedPoints, b: ComputedPoints): ComputedPoints {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    posTasks: a.posTasks + b.posTasks, posPoints: r2(a.posPoints + b.posPoints),
+    sbTasks: a.sbTasks + b.sbTasks, sbPoints: r2(a.sbPoints + b.sbPoints),
+    khqrTasks: a.khqrTasks + b.khqrTasks, khqrMaterials: a.khqrMaterials + b.khqrMaterials, khqrPoints: r2(a.khqrPoints + b.khqrPoints),
+    ccTasks: a.ccTasks + b.ccTasks, ccPoints: r2(a.ccPoints + b.ccPoints),
+    mvTasks: a.mvTasks + b.mvTasks, mvPoints: r2(a.mvPoints + b.mvPoints),
+    boothTasks: a.boothTasks + b.boothTasks, boothPoints: r2(a.boothPoints + b.boothPoints),
+    totalTasks: a.totalTasks + b.totalTasks, totalPoints: r2(a.totalPoints + b.totalPoints),
+  };
+}
+
+/** The points of a total that mixes Phnom Penh and Regional staff: `regionalPart` (the Regional staff's counts, part of
+ *  `all`) is counted with the Regional points, the rest with the Phnom Penh points. Without a Regional part, or when no
+ *  task has its own Regional points, this is computeKpiPoints(all, ruleMap). */
+export function computeKpiPointsByRegion(
+  all: KpiRawCounts,
+  regionalPart: KpiRawCounts | null | undefined,
+  ruleMap: Map<string, KpiPointRule>,
+  regionalRuleMap: Map<string, KpiPointRule>,
+  opts?: { splitBooth?: boolean }
+): ComputedPoints {
+  if (!regionalPart || ruleMap === regionalRuleMap) return computeKpiPoints(all, ruleMap, opts);
+  return addComputedPoints(
+    computeKpiPoints(subtractRawCounts(all, regionalPart), ruleMap, opts),
+    computeKpiPoints(regionalPart, regionalRuleMap, opts)
+  );
+}

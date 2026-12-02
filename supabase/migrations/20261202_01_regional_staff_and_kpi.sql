@@ -306,6 +306,8 @@ begin
 
   return to_jsonb(r);
 end $function$;
+revoke all on function public.kpi_save_rule(jsonb) from public, anon;
+grant execute on function public.kpi_save_rule(jsonb) to authenticated, service_role;
 
 -- Settings -> KPI targets (now with Regional targets; a "reg_..." key with null or "" = the same as Phnom Penh)
 create or replace function public.kpi_save_targets(p jsonb)
@@ -356,6 +358,8 @@ begin
   if to_regclass('app.kpi_summary_cache') is not null then delete from app.kpi_summary_cache where true; end if;
   return to_jsonb(r);
 end $function$;
+revoke all on function public.kpi_save_targets(jsonb) from public, anon;
+grant execute on function public.kpi_save_targets(jsonb) to authenticated, service_role;
 
 -- Server-side points (Booth Event shares, daily points) use each staff member's own region --------------------------
 -- a) app.kpi_event_points / app.kpi_event_points_cat: the same work with the points given (…_m), called once for the
@@ -500,6 +504,8 @@ begin
       'month', coalesce((select x from jsonb_array_elements(coalesce(v_month->'staff', '[]'::jsonb)) x where x->>'staff_id' = v_sid limit 1), v_zero),
       'days', v_days));
 end $function$;
+revoke all on function public.mv_kpi_me(jsonb) from public, anon, authenticated;
+grant execute on function public.mv_kpi_me(jsonb) to service_role;
 
 -- the saved KPI figures are worked out again with the new rules
 do $$ begin

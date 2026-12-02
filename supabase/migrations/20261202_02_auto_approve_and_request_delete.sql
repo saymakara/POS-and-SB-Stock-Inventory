@@ -46,6 +46,7 @@ begin
   end if;
   return new;
 end $function$;
+revoke all on function app.field_offline_auto() from public, anon, authenticated;
 
 -- (keeps its name: the trigger field_offline_superseded calls it after each new record)
 create or replace function app.field_offline_superseded()
@@ -74,6 +75,7 @@ begin
   end if;
   return null;
 end $function$;
+revoke all on function app.field_offline_superseded() from public, anon, authenticated;
 
 -- the records waiting today: approved once (the newest line of each record; an older line, if any, is replaced)
 with latest as (

@@ -1,0 +1,158 @@
+/**
+ * (2 Dec 2026) Merchant Visit staff (the Staff tab of the Merchant Visit app), mirrored in the portal: Phnom Penh AND
+ * Regional staff. KPI Performance and the Dashboard use it to know each staff member's region; Staff Directory shows it
+ * with a "Sync from Merchant Visit" button. The list lives in the database (public.mv_staff, read by mv_staff_list) and
+ * is sent by the app itself: when its Staff tab changes, once a day, and within 5 minutes after the Sync button.
+ */
+import { useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { emitPortalSync } from '../utils/portalSync';
+
+export type MvRegion = 'Phnom Penh' | 'Regional';
+
+export interface MvStaff {
+  staffId: string;
+  name: string;
+  branchText: string;
+  branchId: string;
+  supervisor: string;
+  region: MvRegion;
+  active: boolean;
+  manager: boolean;
+  zoneLead: boolean;
+  /** false: no longer in the Staff tab (kept for the KPI history) */
+  inSheet: boolean;
+  firstSeen: string;
+  updatedAt: string;
+}
+
+export interface MvStaffSyncState {
+  requestedAt: string | null;
+  requestedBy: string | null;
+  lastSyncAt: string | null;
+  lastCount: number | null;
+  lastRegional: number | null;
+  lastResult: { staff?: number; regional?: number; added?: number; changed?: number; removed?: number } | null;
+}
+
+export interface MvStaffData {
+  staff: MvStaff[];
+  state: MvStaffSyncState;
+  /** false: the database function is not there yet (SQL of 2 Dec 2026 not run) */
+  ready: boolean;
+}
+
+export const MV_STAFF_EVENT = 'portal:mv-staff';
+const LS_KEY = 'mv_staff_v1';
+const EMPTY_STATE: MvStaffSyncState = { requestedAt: null, requestedBy: null, lastSyncAt: null, lastCount: null, lastRegional: null, lastResult: null };
+
+let cache: MvStaffData | null = (() => {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LS_KEY) : null;
+    if (!raw) return null;
+    const v = JSON.parse(raw) as MvStaffData;
+    return v && Array.isArray(v.staff) ? v : null;
+  } catch {
+    return null;
+  }
+})();
+let cacheAt = 0;
+let inflight: Promise<MvStaffData> | null = null;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const mapStaff = (r: any): MvStaff => ({
+  staffId: String(r.staff_id || '').trim(),
+  name: String(r.name || '').trim(),
+  branchText: String(r.branch_text || ''),
+  branchId: String(r.branch_id || ''),
+  supervisor: String(r.supervisor || ''),
+  region: r.region === 'Regional' ? 'Regional' : 'Phnom Penh',
+  active: r.active !== false,
+  manager: !!r.manager,
+  zoneLead: !!r.zone_lead,
+  inSheet: r.in_sheet !== false,
+  firstSeen: String(r.first_seen || ''),
+  updatedAt: String(r.updated_at || ''),
+});
+const mapState = (s: any): MvStaffSyncState => ({
+  requestedAt: s?.requested_at || null,
+  requestedBy: s?.requested_by || null,
+  lastSyncAt: s?.last_sync_at || null,
+  lastCount: s?.last_count ?? null,
+  lastRegional: s?.last_regional ?? null,
+  lastResult: s?.last_result || null,
+});
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export function getCachedMvStaff(): MvStaffData | null {
+  return cache;
+}
+
+function store(d: MvStaffData) {
+  cache = d;
+  cacheAt = Date.now();
+  try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch { /* storage full / blocked: memory copy only */ }
+  try { window.dispatchEvent(new CustomEvent(MV_STAFF_EVENT)); } catch { /* not in a browser */ }
+}
+
+/** The list from the database (a copy younger than 2 minutes is reused unless `force`). */
+export function fetchMvStaff(force = false): Promise<MvStaffData> {
+  if (!force && cache && Date.now() - cacheAt < 120_000) return Promise.resolve(cache);
+  if (inflight) return inflight;
+  inflight = (async () => {
+    const { data, error } = await supabase.rpc('mv_staff_list');
+    if (error) {
+      if (/mv_staff_list|does not exist|schema cache/i.test(error.message)) {
+        const d: MvStaffData = { staff: cache?.staff || [], state: cache?.state || EMPTY_STATE, ready: false };
+        cache = d; cacheAt = Date.now();
+        return d;
+      }
+      throw new Error(error.message);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const d: any = data || {};
+    const out: MvStaffData = {
+      staff: (Array.isArray(d.staff) ? d.staff : []).map(mapStaff).filter((s: MvStaff) => s.staffId),
+      state: mapState(d.state),
+      ready: true,
+    };
+    store(out);
+    return out;
+  })().finally(() => { inflight = null; });
+  return inflight;
+}
+
+/** Staff Directory → "Sync from Merchant Visit": the app sends its Staff tab within 5 minutes. */
+export async function requestMvStaffSync(): Promise<MvStaffSyncState> {
+  const { data, error } = await supabase.rpc('mv_staff_request_sync');
+  if (error) {
+    if (/mv_staff_request_sync|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run the SQL of 2 Dec 2026 (20261202_01_regional_staff_and_kpi.sql) first.');
+    }
+    throw new Error(error.message);
+  }
+  const st = mapState(data);
+  if (cache) store({ ...cache, state: { ...cache.state, ...st } });
+  emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
+  return st;
+}
+
+/** staff ID (lower case) → region, for every staff member in the list (also those no longer in the Staff tab). */
+export function mvStaffRegionMap(d: MvStaffData | null): Map<string, MvRegion> {
+  const m = new Map<string, MvRegion>();
+  (d?.staff || []).forEach((s) => m.set(s.staffId.toLowerCase(), s.region));
+  return m;
+}
+
+/** The list for a screen: the saved copy at once, the fresh one when it arrives (and after each sync). */
+export function useMvStaff(): MvStaffData | null {
+  const [d, setD] = useState<MvStaffData | null>(() => cache);
+  useEffect(() => {
+    let alive = true;
+    const onUpd = () => { if (alive) setD(cache); };
+    window.addEventListener(MV_STAFF_EVENT, onUpd);
+    void fetchMvStaff().then((x) => { if (alive) setD(x); }).catch(() => undefined);
+    return () => { alive = false; window.removeEventListener(MV_STAFF_EVENT, onUpd); };
+  }, []);
+  return d;
+}
