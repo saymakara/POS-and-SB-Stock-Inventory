@@ -75,7 +75,7 @@ interface KpiRuleRowProps {
   rule: KpiPointRule;
   index: number;
   isAdmin: boolean;
-  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => Promise<void>;
+  onSaveRule: (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => Promise<void>;
   onRequestDelete: (r: KpiPointRule) => void;
   savingCode: string | null;
   deletingCode: string | null;
@@ -97,10 +97,20 @@ const KpiRuleRow = memo(function KpiRuleRow({
   useEffect(() => {
     setDraft(String(rule.points));
   }, [rule.points]);
+  // (2 Dec 2026) Regional points: empty = the same as Phnom Penh
+  const regSaved = typeof rule.pointsRegional === 'number' ? String(rule.pointsRegional) : '';
+  const [regDraft, setRegDraft] = useState(regSaved);
+  useEffect(() => {
+    setRegDraft(regSaved);
+  }, [regSaved]);
+  const regTrim = regDraft.trim();
+  const regValid = regTrim === '' || (!isNaN(Number(regTrim)) && Number(regTrim) >= 0);
+  const regChanged = regValid && regTrim !== regSaved && !(regTrim !== '' && regSaved !== '' && Number(regTrim) === Number(regSaved));
 
   const catStyle = CAT_COLORS[rule.category] || CAT_COLORS.Other;
   const CatIcon = catStyle.Icon;
-  const changed = Number(draft) !== rule.points && !isNaN(Number(draft));
+  const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
+  const changed = ptsChanged || regChanged;
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
   return (
@@ -143,6 +153,32 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <span className="font-figure font-medium text-slate-900 tabular-nums">{fmtPts(rule.points)} pts</span>
         )}
       </td>
+      <td className="py-2.5 px-3.5 text-right">
+        {isAdmin ? (
+          <div className="inline-flex items-center justify-end gap-1">
+            <input
+              type="number"
+              step="0.5"
+              min="0"
+              max="10000"
+              aria-label={`Regional points for ${rule.subCategory}`}
+              data-kpi-regional-points={rule.code}
+              value={regDraft}
+              placeholder={fmtPts(Number(draft) || 0)}
+              title="Points for Regional staff. Empty = the same as Phnom Penh."
+              onChange={(e) => setRegDraft(e.target.value)}
+              className={`w-20 px-2 py-1 text-right font-figure font-medium rounded-lg border bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none placeholder:text-slate-400 ${
+                regValid ? 'border-slate-200 text-violet-700' : 'border-rose-300 text-rose-700'
+              }`}
+            />
+            <span className="text-xs text-slate-500">pts</span>
+          </div>
+        ) : (
+          <span className="font-figure font-medium tabular-nums text-violet-700" title="Regional staff">
+            {typeof rule.pointsRegional === 'number' ? `${fmtPts(rule.pointsRegional)} pts` : <span className="text-slate-400">Same</span>}
+          </span>
+        )}
+      </td>
       <td className="py-2.5 px-3.5 text-center">
         {isAdmin ? (
           <button
@@ -169,7 +205,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
             <button
               type="button"
               disabled={busy || !changed}
-              onClick={() => onSaveRule(rule, Math.max(0, Number(draft) || 0))}
+              onClick={() => onSaveRule(rule, Math.max(0, Number(draft) || 0), undefined, regChanged ? (regTrim === '' ? null : Math.max(0, Number(regTrim))) : undefined)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer transition border ${
                 changed ? 'bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border-[#c3e0da] hover:border-[#9fd0c7]' : 'bg-slate-100 text-slate-400 border-transparent cursor-default'
               }`}
@@ -241,7 +277,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   });
 
-  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean) => {
+  const saveRule = async (r: KpiPointRule, nextPoints?: number, nextActive?: boolean, nextRegional?: number | null) => {
     setSavingCode(r.code);
     try {
       const saved = await saveKpiRuleOnServer({
@@ -250,6 +286,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         subCategory: r.subCategory,
         description: r.description,
         points: nextPoints !== undefined ? nextPoints : r.points,
+        ...(nextRegional !== undefined ? { pointsRegional: nextRegional } : {}),
         unit: r.unit,
         active: nextActive !== undefined ? nextActive : r.active,
         sortOrder: r.sortOrder,
@@ -263,7 +300,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           return next;
         });
       }
-      toast(`Saved ${saved.subCategory}: ${saved.points} pts (${saved.active ? 'Active' : 'Inactive'})`);
+      toast(`Saved ${saved.subCategory}: ${saved.points} pts${typeof saved.pointsRegional === 'number' ? ` · Regional ${saved.pointsRegional} pts` : ''} (${saved.active ? 'Active' : 'Inactive'})`);
     } catch (e) {
       toast(`Could not save KPI rule: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -683,6 +720,69 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             ))}
           </div>
 
+          {/* (2 Dec 2026) Regional targets: empty = the same as Phnom Penh */}
+          <div className="rounded-xl border border-violet-200/80 bg-violet-50/40 p-3 space-y-2" data-kpi-regional-targets>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11.5px] font-semibold text-violet-800 uppercase tracking-wider">Regional staff targets</div>
+              <div className="text-[11px] text-slate-600">Empty = the same as Phnom Penh. Regional points are set per task in the KPI Point Matrix below.</div>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+              {([
+                { key: 'staffDailyTarget', label: 'Staff · Daily', unit: 'pts/day' },
+                { key: 'staffMonthlyTarget', label: 'Staff · Monthly', unit: 'pts/mo' },
+                { key: 'branchDailyTarget', label: 'Branch · Daily', unit: 'pts/day' },
+                { key: 'branchMonthlyTarget', label: 'Branch · Monthly', unit: 'pts/mo' },
+              ] as const).map(({ key, label, unit }) => {
+                const v = tForm.regional?.[key];
+                return (
+                  <div key={key} className="bg-white rounded-lg border border-violet-200/70 p-2.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-600" htmlFor={`kpi-reg-${key}`}>{label}</label>
+                      <span className="text-[10px] font-medium text-slate-500">{unit}</span>
+                    </div>
+                    {isAdmin ? (
+                      <input
+                        id={`kpi-reg-${key}`}
+                        type="number"
+                        min="0"
+                        step={key.includes('Daily') ? '1' : '5'}
+                        value={typeof v === 'number' ? v : ''}
+                        placeholder={String(tForm[key])}
+                        data-kpi-regional-target={key}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          const val = raw === '' ? null : Math.max(0, Number(raw) || 0);
+                          setTForm((prev) => {
+                            const eff = effectiveWorkDays;
+                            const weeklyDays = prev.workingDaysMode === 'mon_fri' ? 5 : 6;
+                            const reg = { ...(prev.regional || {}), [key]: val };
+                            // the week / quarter follow the day / month (as for Phnom Penh)
+                            if (key === 'staffDailyTarget') {
+                              reg.staffWeeklyTarget = val === null ? null : Math.round(val * weeklyDays);
+                              if (val !== null && (reg.staffMonthlyTarget === null || reg.staffMonthlyTarget === undefined)) reg.staffMonthlyTarget = Math.round(val * eff);
+                            }
+                            if (key === 'branchDailyTarget') {
+                              reg.branchWeeklyTarget = val === null ? null : Math.round(val * weeklyDays);
+                              if (val !== null && (reg.branchMonthlyTarget === null || reg.branchMonthlyTarget === undefined)) reg.branchMonthlyTarget = Math.round(val * eff);
+                            }
+                            reg.staffQuarterlyTarget = typeof reg.staffMonthlyTarget === 'number' ? reg.staffMonthlyTarget * 3 : null;
+                            reg.branchQuarterlyTarget = typeof reg.branchMonthlyTarget === 'number' ? reg.branchMonthlyTarget * 3 : null;
+                            return { ...prev, regional: reg };
+                          });
+                        }}
+                        className="mt-1 w-full text-base font-bold text-violet-800 tabular-nums px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-violet-400 outline-none placeholder:text-slate-400 placeholder:font-normal"
+                      />
+                    ) : (
+                      <div className="text-base font-bold text-violet-800 tabular-nums mt-1">
+                        {typeof v === 'number' ? <>{fmtPts(v)} <span className="text-xs font-normal text-slate-500">pts</span></> : <span className="text-sm font-medium text-slate-400">Same</span>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
             <span>
               Individual Target: Daily (<strong>{tForm.staffDailyTarget} pts</strong>) × {effectiveWorkDays} work days = <strong className="text-slate-800">{Math.round(tForm.staffDailyTarget * effectiveWorkDays)} pts/mo</strong>
@@ -859,7 +959,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         )}
 
         <div className="overflow-x-auto overflow-y-hidden min-h-[380px] transition-all">
-          <table className="w-full text-left border-collapse min-w-[820px]">
+          <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="glass-table-thead navy-header-bar bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
                 <th className="py-2.5 px-3.5 text-right w-12">No.</th>
@@ -868,6 +968,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <SortTh k="description" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Verification &amp; Source Rule</SortTh>
                 <SortTh k="unit" sort={ruleSort} onSort={toggleRuleSort} className="py-2.5 px-3.5 whitespace-nowrap">Unit</SortTh>
                 <SortTh k="points" sort={ruleSort} onSort={toggleRuleSort} align="right" className="py-2.5 px-3.5 text-right whitespace-nowrap">KPI Point</SortTh>
+                <th className="py-2.5 px-3.5 text-right whitespace-nowrap" title="Points for Regional staff. Empty = the same as Phnom Penh.">Regional Point</th>
                 <SortTh k="status" sort={ruleSort} onSort={toggleRuleSort} align="center" className="py-2.5 px-3.5 text-center whitespace-nowrap">Status</SortTh>
                 {isAdmin && <th className="py-2.5 px-3.5 text-right">Action</th>}
               </tr>

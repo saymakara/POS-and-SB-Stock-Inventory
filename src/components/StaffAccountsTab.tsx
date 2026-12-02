@@ -1,5 +1,6 @@
 import { ClearFiltersButton } from './ClearFiltersButton';
 import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { MvStaffSection } from './MvStaffSection';
 import { useSort, SortTh } from '../utils/sort';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
@@ -120,6 +121,7 @@ export const StaffAccountsTab: React.FC<{
     const unsub = onPortalSync(['kpi'], () => { window.clearTimeout(timer); timer = window.setTimeout(() => { void loadTeamLeads(); }, 600); });
     return () => { window.removeEventListener(KPI_MANAGEMENT_EXEMPT_EVENT, onMgmt); window.clearTimeout(timer); unsub(); };
   }, [isAdmin, loadTeamLeads, triggerToast]);
+  const portalEmpIds = useMemo(() => new Set((list || []).map((x) => x.empId.trim().toLowerCase())), [list]);
   const sortedBranches = useMemo(
     () => branches.filter((b) => b.id !== '100').sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
     [branches]
@@ -921,6 +923,14 @@ export const StaffAccountsTab: React.FC<{
           </div>
         </div>
       )}
+
+      {/* (2 Dec 2026) the Merchant Visit app's staff (Phnom Penh and Regional), counted in KPI and Dashboard */}
+      <MvStaffSection
+        isAdmin={isAdmin}
+        branches={branches}
+        portalEmpIds={portalEmpIds}
+        triggerToast={triggerToast}
+      />
     </div>
   );
 };
