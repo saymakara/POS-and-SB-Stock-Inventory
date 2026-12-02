@@ -1595,6 +1595,24 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                   {/* Footer */}
                   <div className="px-6 py-3.5 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/40 shrink-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      {role === 'SUPER_ADMIN' && onDeleteRequisition && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const r = selectedRequisition;
+                            setSelectedRequisition(null);
+                            setDeletingReq(r);
+                            setDeleteText('');
+                          }}
+                          data-req-delete={selectedRequisition.reqId}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer transition shadow-2xs active:scale-[0.985]"
+                          title="Delete this request (Super Admin)"
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden />
+                          <span>Delete</span>
+                        </button>
+                      )}
                       {selectedRequisition.status === 'PENDING_ADMIN' && (
                         <>
                           {Boolean(onEditRequisition) && selectedRequisition.type !== 'STOCK_RETURN' && (
@@ -1611,24 +1629,6 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                             >
                               <Pencil className="w-3.5 h-3.5" aria-hidden />
                               <span>Edit</span>
-                            </button>
-                          )}
-                          {role === 'SUPER_ADMIN' && onDeleteRequisition && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const r = selectedRequisition;
-                                setSelectedRequisition(null);
-                                setDeletingReq(r);
-                                setDeleteText('');
-                              }}
-                              data-req-delete={selectedRequisition.reqId}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer transition shadow-2xs active:scale-[0.985]"
-                              title="Delete this request (Super Admin)"
-                              aria-label="Delete"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" aria-hidden />
-                              <span>Delete</span>
                             </button>
                           )}
                           {isAdmin && onRejectRequisition && (
