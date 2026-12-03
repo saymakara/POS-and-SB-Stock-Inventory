@@ -2956,10 +2956,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     () => buildSubCategoryItemsByRegion(totals.raw, totals.rawReg, ruleMap, regionalRuleMap),
     [totals.raw, totals.rawReg, ruleMap, regionalRuleMap]
   );
-  // (3 Dec 2026) KHQR Print & Laminate shows as many tasks as KHQR New Installation (each new QR is printed and laminated);
+  // (3 Dec 2026) KHQR Print & Laminate shows as many tasks as all KHQR Installations (New Installation + Replacement);
   // still not added to the task totals, so the installations are not counted twice
   const printLamTasks = useMemo(
-    () => subCategoryBreakdown.find((sc) => sc.code === 'KHQR_INSTALL')?.count || 0,
+    () =>
+      (subCategoryBreakdown.find((sc) => sc.code === 'KHQR_INSTALL')?.count || 0) +
+      (subCategoryBreakdown.find((sc) => sc.code === 'KHQR_REPLACE')?.count || 0),
     [subCategoryBreakdown]
   );
   const taskVol = useCallback(
