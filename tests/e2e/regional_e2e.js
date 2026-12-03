@@ -24,6 +24,8 @@ const mvStaff = [
   { staff_id: '20001', name: 'STAFF Number1', branch_text: '101 Branch', branch_id: '101', supervisor: '', region: 'Phnom Penh', active: true, manager: false, zone_lead: false, in_sheet: true },
   { staff_id: '30001', name: 'Regional One', branch_text: '201 Siem Reap', branch_id: '201', supervisor: '', region: 'Regional', active: true, manager: false, zone_lead: false, in_sheet: true },
   { staff_id: '30002', name: 'Regional Two', branch_text: '201 Siem Reap', branch_id: '201', supervisor: '', region: 'Regional', active: true, manager: false, zone_lead: true, in_sheet: true },
+  // (3 Dec 2026) no task yet in the period; the app's branch text starts with the code, as in the live Staff tab
+  { staff_id: '30003', name: 'Regional Idle', branch_text: '201-Siem Reap Provincial Branch', branch_id: '201', supervisor: '', region: 'Regional', active: true, manager: false, zone_lead: false, in_sheet: true },
 ];
 const json = (route, code, o) => route.fulfill({ status: code, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range' }, body: JSON.stringify(o) });
 const summary = () => ({ rules, targets, staff: staffRows, daily: [], weekly: [], quarterly: [], monthly: [], monthly_staff: [], daily_staff: [], daily_branch: [] });
@@ -74,6 +76,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   const staffRow = (name) => p.locator('main tbody tr').filter({ hasText: name }).first();
   const main = () => p.locator('main').innerText();
   ok(/STAFF Number1/.test(await main()) && /Regional One/.test(await main()) && /Regional Two/.test(await main()), 'All: Phnom Penh and Regional staff (Merchant Visit staff count too)');
+  ok(await p.locator('main tbody tr').filter({ hasText: 'Regional Idle' }).count() > 0, 'a Merchant Visit staff member with no task yet is listed (0 points)');
   const rOne = await staffRow('Regional One').innerText().catch(() => '');
   const pOne = await staffRow('STAFF Number1').innerText().catch(() => '');
   ok(/\b30\b/.test(rOne) && !/\b30\b/.test(pOne) && /\b10\b/.test(pOne), 'the same 10 KHQR installs: Regional One 30 pts (Regional points 3), STAFF Number1 10 pts (1)', { rOne, pOne });
@@ -113,11 +116,13 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await p.locator('aside').first().getByRole('button', { name: /Staff Directory/ }).first().click(); await sleep(2000);
   const sec = p.locator('[data-mv-staff]');
   await sec.scrollIntoViewIfNeeded().catch(() => {});
-  ok(await sec.isVisible() && await sec.locator('[data-mv-staff-row]').count() === 3, 'Staff Directory: Merchant Visit Staff list (3 staff)');
+  ok(await sec.isVisible() && await sec.locator('[data-mv-staff-row]').count() === 4, 'Staff Directory: Merchant Visit Staff list (4 staff)');
   const tabs = sec.locator('[role=tab]');
-  ok(/Phnom Penh\s*1/.test(await tabs.nth(1).innerText()) && /Regional\s*2/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 1, Regional 2');
+  ok(/Phnom Penh\s*1/.test(await tabs.nth(1).innerText()) && /Regional\s*3/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 1, Regional 3');
   await tabs.nth(2).click(); await sleep(400);
-  ok(await sec.locator('[data-mv-staff-row]').count() === 2, 'Regional tab: 2 staff');
+  ok(await sec.locator('[data-mv-staff-row]').count() === 3, 'Regional tab: 3 staff');
+  const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(2).innerText().catch(() => '');
+  ok((idleBranch.match(/201/g) || []).length === 1 && /Siem Reap Branch/.test(idleBranch), 'Regional branch: the code once and the portal branch name', idleBranch);
   ok(/Zone-Lead/.test(await sec.locator('[data-mv-staff-row="30002"]').innerText()), 'Access shown (Zone-Lead)');
   await sec.locator('[data-mv-staff-sync]').click(); await sleep(800);
   ok(calls.some((c) => c[0] === 'sync') && /Waiting for the app/.test(await sec.innerText()), 'Sync from Merchant Visit: requested, waiting for the app');

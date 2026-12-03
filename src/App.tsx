@@ -5150,6 +5150,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       onStaffUpdated={reloadStaffAccounts}
                       onlineOperators={onlineOperators}
                       currentEmpId={profile?.emp_id}
+                      allBranches={branches}
                     />
                   )}
                   {(shownTab === 'users' || shownTab === 'iam') && !isSupabaseConfigured && (

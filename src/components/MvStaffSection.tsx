@@ -237,7 +237,7 @@ export const MvStaffSection: React.FC<{
                 <td className="px-3 py-2 text-slate-900">{s.name || '—'}</td>
                 <td className="px-3 py-2 text-slate-700">
                   {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
-                  {branchName.get(s.branchId) || s.branchText || '—'}
+                  {branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '—'}
                 </td>
                 <td className="px-3 py-2">
                   <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${

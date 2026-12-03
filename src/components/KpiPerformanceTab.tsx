@@ -1793,12 +1793,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
     }
 
-    // Supplement management, HO Support, and Team Lead staff from active Phnom Penh Staff Directory so each role filter stays represented
+    // (3 Dec 2026) every staff member of the Staff Directory and the Merchant Visit Staff tab (Phnom Penh and Regional) is
+    // listed, also with no task yet in the period (0 points) - as in the monthly table; before, only Management / HO Support /
+    // Team Lead were added, so field staff with no task yet (many at the start of a month) were missing
     const managementRosterExtras: RawStaffRow[] = [];
     ppDirectoryScope.members.forEach((m) => {
-      const mIsHo = isStaffManagementExempt(m.empId, m.name, hoSet);
-      const mIsTl = isStaffManagementExempt(m.empId, m.name, teamLeadSet);
-      if (!m.isManagement && !mIsHo && !mIsTl) return;
       const empId = m.empId || '';
       const nameLower = (m.name || '').toLowerCase();
       if ((!empId || !existingStaffIds.has(empId)) && (!nameLower || !existingStaffNames.has(nameLower))) {
@@ -1849,10 +1848,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           isRegional,
           ...pts,
           qualityPct,
+          hasActivity: pts.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0,
         };
-      })
-      // Keep active field staff OR management / HO Support / Team Lead staff
-      .filter((s) => s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0 || s.isManagement || s.isHoSupport || s.isTeamLead);
+      });
 
     // Calculate benchmark exclusively on active field staff so management or zero-task supplemented roles do not distort targets
     // (2 Dec 2026) per region: Phnom Penh staff against the Phnom Penh target, Regional staff against the Regional one
@@ -1917,6 +1915,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }>();
 
     enrichedStaff.forEach((s) => {
+      // (3 Dec 2026) field staff with no task yet are listed in the staff table but leave the branch figures as before
+      if (!s.hasActivity && !s.isManagement && !s.isHoSupport && !s.isTeamLead) return;
       const key = (s.branchId && s.branchId !== 'UNASSIGNED') ? s.branchId : (s.branchName || 'UNASSIGNED');
       let b = map.get(key);
       if (!b) {
