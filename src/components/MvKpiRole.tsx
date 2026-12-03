@@ -25,7 +25,7 @@ export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
   REGIONAL_SUPPORT: 'bg-slate-100 text-slate-600 border-slate-300',
-  SPECIAL_SHIFT: 'bg-violet-50 text-violet-700 border-violet-200',
+  SPECIAL_SHIFT: 'bg-[#eaf4f2] text-[#1d5c55] border-[#c3e0da]',
   MANAGEMENT: 'bg-slate-100 text-slate-700 border-slate-300/90',
 };
 export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, REGIONAL_SUPPORT: 2, SPECIAL_SHIFT: 3, BRANCH_STAFF: 4 };
@@ -189,17 +189,17 @@ export const MvKpiRoleDialog: React.FC<{
           <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2" data-staff-kpi-level>
             {LEVEL_OPTIONS.map((o) => {
               const on = f.level === o.v;
-              // (3 Dec 2026) Special Shift has its own colour (violet), like its badge in the staff list
+              // (3 Dec 2026) Special Shift has its own colour (soft mint-teal), matching its badge in the staff list
               const ss = o.v === 'SPECIAL_SHIFT';
               const cls = ss
-                ? (on ? 'bg-violet-50 border-violet-600 ring-2 ring-violet-600/20 shadow-2xs' : 'bg-violet-50/60 border-violet-200 hover:bg-violet-50')
+                ? (on ? 'bg-[#eaf4f2] border-[#1d5c55] ring-2 ring-[#1d5c55]/20 shadow-2xs' : 'bg-[#eaf4f2]/60 border-[#c3e0da] hover:bg-[#eaf4f2]')
                 : (on ? 'bg-white border-[#002F4A] ring-2 ring-[#002F4A]/15 shadow-2xs' : 'bg-slate-50/70 border-slate-200 hover:bg-white');
               return (
                 <button key={o.v} type="button" role="radio" aria-checked={on} data-level={o.v}
                   onClick={() => setF({ ...f, level: o.v })}
                   className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${cls}`}>
-                  <span className={`block text-xs ${on ? 'font-extrabold' : 'font-bold'} ${ss ? 'text-violet-800' : on ? 'text-slate-900' : 'text-slate-700'}`}>{o.title}</span>
-                  <span className={`block text-[10.5px] mt-0.5 ${ss ? 'text-violet-700/80' : 'text-slate-500'}`}>{o.note}</span>
+                  <span className={`block text-xs ${on ? 'font-extrabold' : 'font-bold'} ${ss ? 'text-[#164a44]' : on ? 'text-slate-900' : 'text-slate-700'}`}>{o.title}</span>
+                  <span className={`block text-[10.5px] mt-0.5 ${ss ? 'text-[#1d5c55]/80' : 'text-slate-500'}`}>{o.note}</span>
                 </button>
               );
             })}

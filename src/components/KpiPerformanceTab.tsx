@@ -4449,7 +4449,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     title: id === 'ALL' ? 'Phnom Penh and Regional staff' : id === 'PP' ? 'Phnom Penh staff only' : id === 'SS' ? 'Special Shift staff only (KPI role Special Shift)' : 'Regional staff only (Regional points and targets)',
     render: () => (
       <>
-        <MapPin className={`w-3.5 h-3.5 relative z-10 shrink-0 ${id === 'REG' ? 'text-slate-400' : id === 'PP' ? 'text-sky-600' : id === 'SS' ? 'text-violet-600' : 'text-slate-500'}`} aria-hidden />
+        <MapPin className={`w-3.5 h-3.5 relative z-10 shrink-0 ${id === 'REG' ? 'text-slate-400' : id === 'PP' ? 'text-sky-600' : id === 'SS' ? 'text-[#1d5c55]' : 'text-slate-500'}`} aria-hidden />
         <span className="relative z-10">{label}</span>
       </>
     ),
