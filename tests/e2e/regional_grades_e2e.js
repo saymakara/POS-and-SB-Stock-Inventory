@@ -100,7 +100,13 @@ async function api(route) {
   if (shots) { await p.locator('[role=status], [data-toast]').first().waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {}); await sleep(5000); await card.scrollIntoViewIfNeeded(); await sleep(400); await p.locator('section[aria-label^="KPI Target Points"]').screenshot({ path: shots + '/regional-grades-settings.png' }); }
 
   // rename B, change C's daily target (the monthly follows), grade branch 202 B, default C
+  // rename all three grades (the boxes are visible inputs, Super Admin only)
+  ok(await p.locator('[data-kpi-grade-name]').count() === 3 && await p.locator('[data-kpi-grade-name="A"]').isEditable(), 'all three grade names are editable boxes');
+  await p.locator('[data-kpi-grade-name="A"]').fill('Prime Province Plus');
   await p.locator('[data-kpi-grade-name="B"]').fill('Suburb Plus');
+  await p.locator('[data-kpi-grade-name="C"]').fill('Remote Rural');
+  ok(/Prime Province Plus/.test(await p.locator('[data-kpi-grade-default="A"]').innerText()) && /Remote Rural/.test(await p.locator('[data-kpi-grade-default="C"]').innerText()),
+    'the new names show at once (default-grade choice)');
   await p.locator('[data-kpi-grade-target="C-daily"]').fill('18');
   const cMonthly = await p.locator('[data-kpi-grade-target="C-monthly"]').inputValue();
   ok(cMonthly === String(18 * 22), 'C monthly follows the daily target x 22 work days', cMonthly);
@@ -119,19 +125,24 @@ async function api(route) {
   await p.locator('[data-kpi-grade-name="C"]').fill('suburb plus');
   await p.locator('[data-kpi-grades-save]').click(); await sleep(500);
   ok(!calls.some((c) => c[0] === 'grades') && /own name/.test(await p.locator('body').innerText()), 'two grades with one name: not saved, a message says why');
-  await p.locator('[data-kpi-grade-name="C"]').fill('Rural');
+  await p.locator('[data-kpi-grade-name="C"]').fill('Remote Rural');
 
   await p.locator('[data-kpi-grades-save]').click(); await sleep(1200);
   const gc = calls.filter((c) => c[0] === 'grades').pop();
   const g = gc && gc[1];
-  ok(g && g.grades.length === 3 && g.grades[1].name === 'Suburb Plus' && g.grades[2].staff_daily_target === 18 && g.grades[2].staff_monthly_target === 396
-    && g.branches['201'] === 'C' && g.branches['202'] === 'B' && g.default === 'C', 'Save: kpi_save_regional_grades with the new names, targets, branch grades and default', g);
+  ok(g && g.grades.length === 3 && g.grades[0].name === 'Prime Province Plus' && g.grades[1].name === 'Suburb Plus' && g.grades[2].name === 'Remote Rural' && g.grades[2].staff_daily_target === 18 && g.grades[2].staff_monthly_target === 396
+    && g.branches['201'] === 'C' && g.branches['202'] === 'B' && g.default === 'C', 'Save: kpi_save_regional_grades with the 3 new names, targets, branch grades and default', g);
   ok(await p.locator('[data-kpi-grades-dirty]').count() === 0 && /Saved Regional grades/.test(await p.locator('body').innerText()), 'saved: a message, no unsaved changes left');
-  ok(/Suburb Plus/.test(await p.locator('main').innerText()) && /Rural\s*18 pts\/day/.test(await p.locator('main').innerText()), 'the target line shows the grades by name');
+  ok(/Prime Province Plus\s*25 pts\/day/.test(await p.locator('main').innerText()) && /Suburb Plus/.test(await p.locator('main').innerText()) && /Remote Rural\s*18 pts\/day/.test(await p.locator('main').innerText()), 'the target line shows the 3 grades by their new names');
+  // the saved names stay after a reload of the settings
+  await p.locator('[data-kpi-region-tab="PP"]').click(); await sleep(300); await p.locator('[data-kpi-region-tab="REG"]').click(); await sleep(400);
+  ok(await p.locator('[data-kpi-grade-name="A"]').inputValue() === 'Prime Province Plus' && await p.locator('[data-kpi-grade-name="C"]').inputValue() === 'Remote Rural', 'the saved names are kept');
 
   // ---- back on KPI Performance: Regional Two now grade B (Suburb Plus)
   await p.locator('aside, nav').getByText('KPI Performance', { exact: true }).first().click(); await sleep(2500);
   ok(await staffRow('Regional Two').locator('[data-kpi-staff-grade="B"]').count() === 1, 'KPI Performance follows the saved grades (Regional Two: B)');
+  ok(/Remote Rural/.test(await staffRow('Regional One').locator('[data-kpi-staff-grade]').getAttribute('title') || '') && /Suburb Plus/.test(await staffRow('Regional Two').locator('[data-kpi-staff-grade]').getAttribute('title') || ''),
+    'the KPI badges use the new names (Remote Rural, Suburb Plus)');
   if (shots) await p.locator('main table').first().screenshot({ path: shots + '/regional-grades-kpi.png' });
 
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));

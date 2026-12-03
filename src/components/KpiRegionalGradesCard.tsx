@@ -3,7 +3,7 @@
 // The Super Admin renames the grades, sets their targets and gives each Regional branch a grade; points per task
 // do not change (KPI Point Matrix -> Regional points). Everyone else sees the same card, read-only.
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Layers, Loader2, Save, Search, Star, RotateCcw } from 'lucide-react';
+import { Layers, Loader2, Save, Search, Star, RotateCcw, Pencil } from 'lucide-react';
 import {
   KPI_GRADE_IDS,
   type KpiGradeId,
@@ -140,6 +140,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
           </div>
           <p className="text-[11.5px] text-slate-500 mt-0.5 max-w-2xl">
             Each Regional branch has a grade. Its staff must reach that grade&apos;s target; the points per task are the same for all grades.
+            {canEdit && <> Click a grade name to rename it (up to 40 characters).</>}
           </p>
         </div>
         {canEdit && (
@@ -180,16 +181,22 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
               <div className="flex items-center gap-2">
                 <span className={`w-7 h-7 rounded-lg ${tone.badge} flex items-center justify-center text-[13px] font-bold shrink-0`} aria-hidden>{g.id}</span>
                 {canEdit ? (
-                  <input
-                    type="text"
-                    value={g.name}
-                    maxLength={40}
-                    aria-label={`Name of grade ${g.id}`}
-                    data-kpi-grade-name={g.id}
-                    placeholder={`Grade ${g.id}`}
-                    onChange={(e) => setGrade(g.id, { name: e.target.value })}
-                    className="flex-1 min-w-0 px-2 py-1 text-[13px] font-semibold text-slate-900 rounded-lg border border-transparent hover:border-slate-200 focus:border-violet-400 bg-transparent focus:bg-white outline-none"
-                  />
+                  // (3 Dec 2026) the grade name: a visible box with a pencil, so it is clear it can be renamed
+                  <label className="relative flex-1 min-w-0 group" title="Rename this grade">
+                    <span className="sr-only">Grade {g.id} name</span>
+                    <input
+                      type="text"
+                      value={g.name}
+                      maxLength={40}
+                      aria-label={`Name of grade ${g.id}`}
+                      data-kpi-grade-name={g.id}
+                      placeholder={`Grade ${g.id} name`}
+                      onChange={(e) => setGrade(g.id, { name: e.target.value })}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="w-full pl-2.5 pr-7 py-1 text-[13px] font-semibold text-slate-900 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-slate-300 focus:bg-white focus:border-violet-400 focus:ring-2 focus:ring-violet-100 outline-none transition placeholder:font-normal placeholder:text-slate-400"
+                    />
+                    <Pencil className="w-3.5 h-3.5 text-slate-400 group-hover:text-violet-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                  </label>
                 ) : (
                   <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-900 truncate">{g.name}</span>
                 )}
