@@ -156,6 +156,8 @@ interface PpDirMember {
   isRegional: boolean;
   /** (3 Dec 2026) the branch / unit as written in the Merchant Visit Staff tab, used when the branch list has no name for it */
   branchName?: string;
+  /** (3 Dec 2026) KPI role Special Shift (a Phnom Penh staff member shown under 100 Special Shift) */
+  isSpecialShift?: boolean;
 }
 
 /** (2 Dec 2026) KPI Performance shows All staff, Phnom Penh only or Regional only */
@@ -1561,6 +1563,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   // Active staff scoped from Staff Directory -> Merchant Visit Staff (portal accounts only while that list is missing)
   const ppDirectoryScope = useMemo(() => {
     const branchById = branchLookup(branches);
+    const scopeView: KpiRegionView = regionView === 'SS' ? 'PP' : regionView;
 
     const locOverrides = loadLocationOverrides();
     const byEmpId = new Map<string, PpDirMember>();
@@ -1586,8 +1589,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       // (2 Dec 2026) Phnom Penh AND Regional: the region is the Merchant Visit Staff tab's "Region", else the branch's
       // (and the old "Location" of the staff form); the All / Phnom Penh / Regional view keeps the staff of that region
       const isRegional = isRegionalStaff(empId, branchId, String((empId && locOverrides[empId]) || locationRaw || ''), branchById, mvRegion);   // (03 Dec 2026) the shared rule
-      if (regionView === 'SS') { if (!isStaffManagementExempt(empId, name, specialShiftSet)) return; }   // (3 Dec 2026) Special Shift only
-      else if (regionView !== 'ALL' && (regionView === 'REG') !== isRegional) return;
+      // (3 Dec 2026) Special Shift view: the scope keeps the Phnom Penh staff (Special Shift staff follow the Phnom Penh KPI and
+      // its target is worked out over all Phnom Penh staff); matchViewStaff / viewMembers then keep the Special Shift staff only
+      if (scopeView !== 'ALL' && (scopeView === 'REG') !== isRegional) return;
 
       const isManagement = isStaffManagementExempt(empId, name, exemptSet);
       const entry: PpDirMember = {
@@ -1599,6 +1603,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         isManagement,
         isRegional,
         branchName: String(branchNameRaw || '').trim() || undefined,
+        isSpecialShift: isStaffManagementExempt(empId, name, specialShiftSet),
       };
       members.push(entry);
       if (empId) {
@@ -1657,8 +1662,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         ? isPhnomPenhBranch(fbBranch)
         : isPhnomPenhBranch({ id: fbId, code: fbId, name: fbName });
       const fbRegional = mvRegion.has(idKey.toLowerCase()) ? mvRegion.get(idKey.toLowerCase()) === 'Regional' : !isPPFallback;
-      if (regionView === 'SS') { if (!isStaffManagementExempt(idKey, rawName, specialShiftSet)) return null; }
-      else if (regionView !== 'ALL' && (regionView === 'REG') !== fbRegional) return null;
+      if (scopeView !== 'ALL' && (scopeView === 'REG') !== fbRegional) return null;
       const isManagement = isStaffManagementExempt(idKey, rawName, exemptSet);
       return {
         empId: idKey,
@@ -1668,10 +1672,15 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         role: 'BRANCH',
         isManagement,
         isRegional: fbRegional,
+        isSpecialShift: isStaffManagementExempt(idKey, rawName, specialShiftSet),
       };
     };
 
-    return { hasDirectory, members, byEmpId, byName, matchPpStaff };
+    // (3 Dec 2026) the staff of the view shown: in the Special Shift view only the Special Shift staff
+    const inView = (m: PpDirMember | null): PpDirMember | null => (m && (regionView !== 'SS' || m.isSpecialShift) ? m : null);
+    const matchViewStaff = (...a: Parameters<typeof matchPpStaff>) => inView(matchPpStaff(...a));
+    const viewMembers = regionView === 'SS' ? members.filter((m) => m.isSpecialShift) : members;
+    return { hasDirectory, members, viewMembers, byEmpId, byName, matchPpStaff, matchViewStaff };
   }, [cachedStaff, users, branches, exemptSet, supportLabel, mvStaff, mvRegion, regionView, specialShiftSet]);
 
   const staffMetaMap = useMemo(() => {
@@ -1936,6 +1945,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           isHoSupport,
           isRegSupport,
           isTeamLead,
+          isSpecialShift,
           ...(isSpecialShift ? { branchId: '100' } : {}),
           branchName: canonicalBranchName,
           isPP: !isRegional,
@@ -1971,7 +1981,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       return v;
     };
 
+    // (3 Dec 2026) the targets are worked out over all Phnom Penh staff; the Special Shift view then lists its staff only
     return base
+      .filter((s) => regionView !== 'SS' || s.isSpecialShift)
       .map((s) => {
         const effectiveStaffTarget = effTargetOf(s);
         const targetPct = s.isManagement
@@ -1999,7 +2011,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (a.isManagement !== b.isManagement) return a.isManagement ? 1 : -1;
         return a.staffName.localeCompare(b.staffName);
       });
-  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, specialShiftSet, teamLeadSet, pacingInfo]);
+  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, specialShiftSet, teamLeadSet, pacingInfo, regionView]);
 
   // (3 Dec 2026) the grades of each branch's Regional field staff: a branch's Regional target is the sum of theirs
   const regBranchGrades = useMemo(() => {
@@ -2672,7 +2684,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     if ((granularity === 'monthly' || granularity === 'quarterly') && Array.isArray(seriesData.monthlyStaff) && seriesData.monthlyStaff.length > 0) {
       const buckets = new Map<string, { raw: KpiTimeBucketRaw; rawReg: KpiRawCounts | null; branches: Set<string>; staff: Set<string> }>();
       for (const ms of seriesData.monthlyStaff) {
-        const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+        const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
         if (!dir) continue;
         if (!isAdmin && userBranchId && dir.branchId !== userBranchId) continue;
         if (branchFilter && dir.branchId !== branchFilter) continue;
@@ -2721,7 +2733,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (!ds.day) continue;
         if (rangeFromYmd && ds.day < rangeFromYmd) continue;
         if (rangeToYmd && ds.day >= rangeToYmd) continue;
-        const dir = ppDirectoryScope.matchPpStaff(ds.staffId, ds.staffName, ds.branchId, ds.branchName);
+        const dir = ppDirectoryScope.matchViewStaff(ds.staffId, ds.staffName, ds.branchId, ds.branchName);
         if (!dir) continue;
         if (!isAdmin && userBranchId && dir.branchId !== userBranchId) continue;
         if (branchFilter && dir.branchId !== branchFilter) continue;
@@ -3087,7 +3099,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const q = deferredQuery.trim().toLowerCase();
     const branchAcc = new Map<string, { branchId: string; branchName: string; raw: KpiRawCounts; rawReg: KpiRawCounts | null }>();
     for (const ms of monthRows) {
-      const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+      const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
       if (!dir) continue;
       const canonBranch = dir.branchId || ms.branchId || 'UNASSIGNED';
       const canonName = branchNameMap.get(canonBranch) || ms.branchName || canonBranch;
@@ -3576,7 +3588,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         : ((allTimeKpi || getCachedKpiSummary(null, null))?.monthlyStaff || []).filter((ms) => ms.month === selectedTopMonth);
     const monthStaff = sourceMonthStaff
       .map((ms) => {
-        const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+        const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
         if (!dir) return null;
         const canonBranch = dir.branchId || ms.branchId;
         const pts = computeKpiPoints(ms, rmFor(dir.isRegional), SPLIT_BOOTH);
@@ -3823,13 +3835,13 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       return entry;
     };
 
-    ppDirectoryScope.members.forEach((m) => {
+    ppDirectoryScope.viewMembers.forEach((m) => {
       ensureStaffEntry(m.empId, m.name, m.branchId, branchNameMap.get(m.branchId) || m.branchId, m.position, m.isManagement, m.isRegional);
     });
 
     (data.monthlyStaff || []).forEach((ms) => {
       if (!ms.month || !monthSet.has(ms.month)) return;
-      const dir = ppDirectoryScope.matchPpStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
+      const dir = ppDirectoryScope.matchViewStaff(ms.staffId, ms.staffName, ms.branchId, ms.branchName);
       if (!dir) return;
       const canonId = dir.empId || ms.staffId;
       const canonName = dir.name || ms.staffName;
