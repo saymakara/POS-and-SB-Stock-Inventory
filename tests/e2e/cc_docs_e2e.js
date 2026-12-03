@@ -36,6 +36,8 @@ async function signIn(b, emp, pw) {
   return { ctx, p, errs };
 }
 const side = (p) => p.locator('aside, nav');
+// (3 Dec 2026) the Credit Card page opens as a Board; these checks use the Table view
+const ccTable = async (p) => { const t = p.getByRole('tab', { name: 'Table', exact: true }); if (await t.count()) { await t.first().click(); await sleep(1500); } };
 const openPage = async (p, label) => {
   if (!(await side(p).getByText(label, { exact: true }).first().isVisible().catch(() => false))) { await side(p).getByText('Merchant App Review', { exact: true }).first().click().catch(() => {}); await sleep(500); }
   await side(p).getByText(label, { exact: true }).first().click(); await sleep(1800);
@@ -43,7 +45,7 @@ const openPage = async (p, label) => {
 (async () => {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   let { ctx, p, errs } = await signIn(b, '7777', 'Admin123');
-  await openPage(p, 'Credit Card');
+  await openPage(p, 'Credit Card'); await ccTable(p);
   await p.locator('main [role="button"][aria-expanded]').filter({ hasText: 'CUSTOMER ONE' }).first().click(); await sleep(800);
   const wr = p.locator('main button').filter({ hasText: /^Well Received$/ });
   ok(await wr.isVisible(), 'Admin: "Well Received" on a waiting entry');
@@ -65,7 +67,7 @@ const openPage = async (p, label) => {
   ok(errs.length === 0, 'admin: no page errors ' + errs.slice(0, 3).join(' | '));
   await ctx.close();
   ({ ctx, p, errs } = await signIn(b, '33105', 'Branch123'));
-  await openPage(p, 'Credit Card');
+  await openPage(p, 'Credit Card'); await ccTable(p);
   await p.locator('main [role="button"][aria-expanded]').filter({ hasText: 'CUSTOMER ONE' }).first().click(); await sleep(800);
   ok(!(await p.locator('main button').filter({ hasText: /^(Well Received|Follow Up)/ }).count()), 'branch user: no Well Received / Follow Up');
   ok(errs.length === 0, 'branch: no page errors ' + errs.slice(0, 3).join(' | '));

@@ -71,6 +71,8 @@ async function signIn(b, emp, pw) {
   return { ctx, p, errs };
 }
 const side = (p) => p.locator('aside, nav');
+// (3 Dec 2026) the Credit Card page opens as a Board; these checks use the Table view
+const ccTable = async (p) => { const t = p.getByRole('tab', { name: 'Table', exact: true }); if (await t.count()) { await t.first().click(); await sleep(1500); } };
 const openPage = async (p, label) => {
   if (!(await side(p).getByText(label, { exact: true }).first().isVisible().catch(() => false))) { await side(p).getByText('Merchant App Review', { exact: true }).first().click().catch(() => {}); await sleep(500); }
   await side(p).getByText(label, { exact: true }).first().click(); await sleep(1800);
@@ -120,7 +122,7 @@ const field = (p, label) => dialog(p).locator('label').filter({ has: p.locator(`
   ok(c && c.source === 'VISIT' && c.id === 7000 && JSON.stringify(c.changes) === JSON.stringify({ answers: { Tag: 'Phsar Thmey' } }), 'visit saved through its answers: ' + JSON.stringify(c && c.changes));
 
   // ---- Credit Card: a supplementary card
-  await openPage(p, 'Credit Card');
+  await openPage(p, 'Credit Card'); await ccTable(p);
   await p.locator('main').getByText('CUSTOMER ONE').first().click(); await sleep(700);
   await p.getByTestId('edit-record').first().click(); await sleep(800);
   const supp = dialog(p).locator('h3', { hasText: 'Supplementary card 1' });

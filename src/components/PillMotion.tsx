@@ -70,24 +70,20 @@ export function PillMotion({
     const track = resolveTrack(el);
     if (!track) return;
 
-    const to = measureInTrack(el, track);
     const from = lastBoxes.get(layoutId);
-    lastBoxes.set(layoutId, to);
-
     let anim: Animation | null = null;
     const reducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // (3 Dec 2026, speed) a pill only glides from where it was in the same track. A pill that has just appeared (a page
+    // opening) has nothing to glide from, so it is not measured now: measuring here made the browser lay out the whole
+    // new page in the middle of drawing it (~40 ms when KPI Performance opens). It is measured once the frame is drawn.
+    const glides = !reducedMotion && typeof el.animate === 'function' && !!from && from.track === track && from.w > 0;
+    const to = glides ? measureInTrack(el, track) : null;
+    if (to) lastBoxes.set(layoutId, to);
 
-    if (
-      !reducedMotion &&
-      typeof el.animate === 'function' &&
-      from &&
-      from.track === track &&
-      to.w > 0 &&
-      from.w > 0
-    ) {
+    if (glides && from && to && to.w > 0) {
       const dx = from.x - to.x;
       const dy = from.y - to.y;
       const dw = Math.abs(from.w - to.w);
@@ -131,9 +127,13 @@ export function PillMotion({
       }
     };
     const settle = window.setTimeout(remember, anim ? 210 : 320);
+    // a pill that just appeared: its box once the first frame is drawn (the page is laid out then; nothing extra)
+    let firstFrame = 0;
+    if (!to) firstFrame = requestAnimationFrame(() => { firstFrame = requestAnimationFrame(() => { firstFrame = 0; remember(); }); });
 
     return () => {
       window.clearTimeout(settle);
+      if (firstFrame) cancelAnimationFrame(firstFrame);
       if (anim && anim.playState === 'running') remember();
       if (anim) {
         anim.onfinish = null;
