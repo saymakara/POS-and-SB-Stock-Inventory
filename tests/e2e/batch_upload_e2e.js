@@ -184,7 +184,9 @@ if (!process.env.MODE && !process.env.ROWS) {
     // POS Terminal page: the window is for POS Terminal only
     await p.getByRole('button', { name: /Upload CSV/ }).first().click(); await sleep(1500);
     const posTxt = await p.evaluate(() => document.body.innerText);
-    ok(/Batch POS Terminal Stock Intake/.test(posTxt) && /POS Terminal only/.test(posTxt) && /Sound Box serials are uploaded from the Sound Box page/.test(posTxt), 'POS Terminal page: "Batch POS Terminal Stock Intake", POS Terminal only');
+    ok(/Batch POS Terminal Stock Intake/.test(posTxt) && /POS Terminal only/.test(posTxt) && /POS Terminal serials only/.test(posTxt), 'POS Terminal page: "Batch POS Terminal Stock Intake", POS Terminal only');
+    const hidden = (t) => !/Client-Side Pre-Validation|Default Target Location|Fallback Branch|Validated client-side|uploaded from the|saved all at once or not at all/.test(t);
+    ok(hidden(posTxt), 'POS Terminal page: no validation notice, no Default Target Location card, no extra wording');
     await p.getByRole('tab', { name: /Method B/ }).click(); await sleep(400);
     const mb = await p.evaluate(() => document.body.innerText);
     ok(/POS Terminal Serials/.test(mb) && !/Sound Box Serials/.test(mb), 'POS Terminal page, Method B: only the POS Terminal serials box');
@@ -195,6 +197,7 @@ if (!process.env.MODE && !process.env.ROWS) {
   await p.getByRole('button', { name: /Upload CSV/ }).first().click(); await sleep(1500);
   if (MODE === 'kind') {
     const t = await p.evaluate(() => document.body.innerText);
+    ok(!/Client-Side Pre-Validation|Default Target Location|Fallback Branch|Validated client-side|uploaded from the|saved all at once or not at all/.test(t), 'Sound Box page: no validation notice, no Default Target Location card, no extra wording');
     ok(/Batch Sound Box Stock Intake/.test(t) && /Sound Box only/.test(t) && !/\d+ POS\b/.test(t.split('Upload Sound Box CSV File')[0]), 'Sound Box page: "Batch Sound Box Stock Intake", Sound Box only, no POS counter');
   }
   const cdp = await ctx.newCDPSession(p); if (process.env.CPU) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
