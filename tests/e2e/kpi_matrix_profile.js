@@ -70,8 +70,6 @@ const route = async (r) => {
   }, { label, value });
   out.push(await pick('Filter by performance status', 'Meet Target'));
   out.push(await pick('Filter by performance status', 'ALL'));
-  out.push(await pick('Filter table by task sub-category', '*'));
-  out.push(await pick('Filter table by task sub-category', 'ALL'));
   console.log(JSON.stringify(out));
   console.log('errors', errs.length, errs.slice(0, 2).join(' | '));
   await b.close();

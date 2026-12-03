@@ -73,6 +73,20 @@ const route = async (r) => {
   // (3 Dec 2026) KPI role Special Shift: the staff member shows under "100 Special Shift", position Special Shift
   const ssRow = await p.locator('main button', { hasText: 'STAFF Number13' }).first().innerText().catch(() => '');
   ok(/Special Shift/.test(ssRow) && /(^|\D)100(\D|$)/.test(ssRow) && !/Special Shift Branch|Branch 1\d\d/.test(ssRow), 'Special Shift staff shown as "100 Special Shift"', ssRow);
+  // (3 Dec 2026) the table's "Task" drop-down is now a search by Staff ID or branch code
+  {
+    const box = p.locator('[data-kpi-table-search] input').first();
+    ok(await box.count() === 1 && !(await p.locator('select[aria-label="Filter table by task sub-category"]').count()), 'the table has a "Staff ID or branch code" search instead of the Task list');
+    const rows = () => p.locator('main [class*="grid-cols-[24px_minmax("]').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '));
+    await box.fill('20012'); await sleep(900);
+    const r1 = await rows();
+    ok(/STAFF Number12\b/.test(r1) && !/STAFF Number1[0134]\b/.test(r1), 'Staff ID 20012: only that staff member', r1.slice(0, 300));
+    await box.fill('110'); await sleep(900);
+    const r2 = await rows();
+    ok(/STAFF Number10\b/.test(r2) && !/STAFF Number1[1-4]\b/.test(r2), 'branch code 110: only the staff of branch 110', r2.slice(0, 300));
+    await box.fill(''); await sleep(900);
+    ok(/STAFF Number11\b/.test(await rows()), 'cleared: all staff again');
+  }
   ok(!/−|-\d/.test(rowText) && (rowText.match(/(^|\n)30(\n|$)/g) || []).length >= 2, 'Booth staff: Booth Event column shows the real booth points 30 (no minus); KHQR at the booth counted there', rowText);
   // (27 Nov 2026) staff table: names, branches and Status labels are not cut off
   const cut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(1"]')).flatMap((row) => Array.from(row.querySelectorAll('span'))).filter((el) => el.children.length === 0 && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden').map((el) => el.innerText).slice(0, 5));
