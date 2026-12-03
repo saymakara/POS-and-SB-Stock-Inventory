@@ -322,7 +322,7 @@ export const StaffAccountsTab: React.FC<{
               </span>
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600">
-              Portal sign-in accounts and access governance: credentials, system roles, branch assignments and access status. KPI roles, Team leads and Telegram handles are set in Merchant Visit Staff below.
+              Manage portal sign-in credentials, roles, and branch access. Set KPI roles, team leads, and Telegram handles in Merchant Visit Staff below.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
               <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/90 inline-flex items-center gap-1.5 shadow-2xs">

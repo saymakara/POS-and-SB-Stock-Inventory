@@ -117,10 +117,8 @@ export const KpiEventSettingsCard = memo(function KpiEventSettingsCard({ toast, 
           <p className="lg:col-span-2 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
-              The booth and standby points are the KPI tasks <b>Booth Event - Full Day / Half Day</b> and <b>Standby VIP - Full Day / Half Day</b> in the table below.
-              Example (shared, 30 pts full day): 4 staff on tag MA-168 earn 200 pts of tasks together → each gets 50; if they earn 100 → each gets 30.
-              Half day uses the Booth / VIP Hours on the form (e.g. 08:00–12:00): 100 pts in the morning by 4 staff → 25 each (or the half-day points if higher).
-              {saved?.updatedBy ? ` Last changed by ${saved.updatedBy}.` : ''}
+              Points come from <b>Booth Event</b> and <b>Standby VIP</b> (Full / Half Day) below. Shared mode splits team points equally with the event rate as minimum (half-day uses form hours).
+              {saved?.updatedBy ? ` Updated by ${saved.updatedBy}.` : ''}
             </span>
           </p>
         </div>
