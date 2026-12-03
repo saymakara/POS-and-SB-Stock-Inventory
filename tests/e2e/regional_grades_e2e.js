@@ -77,19 +77,18 @@ async function api(route) {
   await p.locator('aside, nav').getByText('KPI Performance', { exact: true }).first().click();
   await p.waitForFunction(() => /Regional One/.test(document.querySelector('main')?.innerText || ''), null, { timeout: 30000 }).catch(() => {}); await sleep(1500);
   const staffRow = (name) => p.locator('main tbody tr').filter({ hasText: name }).first();
-  ok(await staffRow('Regional One').locator('[data-kpi-staff-grade="C"]').count() === 1, 'Regional One (graded C): grade C badge');
-  ok(await staffRow('Regional Two').locator('[data-kpi-staff-grade="A"]').count() === 1, 'Regional Two (no grade): the default grade A');
-  ok(await staffRow('Regional Three').locator('[data-kpi-staff-grade="A"]').count() === 1, 'Regional Three (same branch as Regional One, no grade): A - the grade is per staff, not per branch');
-  ok(await staffRow('STAFF Number1').locator('[data-kpi-staff-grade]').count() === 0, 'Phnom Penh staff: no grade');
-  const title = await staffRow('Regional One').locator('[data-kpi-staff-grade]').getAttribute('title').catch(() => '');
-  ok(/Rural/.test(title || ''), 'the badge names the grade (Rural)', title);
+  // (3 Dec 2026) the grade is not shown on KPI Performance (it sets the target; the staff CSV names it)
+  ok(await p.locator('main [data-kpi-staff-grade]').count() === 0 && await staffRow('Regional One').count() === 1, 'KPI Performance: no grade badge shown');
   // the staff CSV: Regional One 10 KHQR x 3 Regional pts = 30 pts against the Rural target 30 = 100 %
-  const dl = p.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-  await p.locator('button[title="Export KPI Performance by Staff to CSV"]').first().click().catch(() => {});
-  const file = await dl;
-  const csv = file ? require('fs').readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '') : '';
-  const lines = csv.split(/\r?\n/).filter(Boolean).map((l) => l.split(',').map((c) => c.replace(/^"|"$/g, '')));
-  const head = lines[0] || [];
+  const staffCsv = async () => {
+    const dl = p.waitForEvent('download', { timeout: 15000 }).catch(() => null);
+    await p.locator('button[title="Export KPI Performance by Staff to CSV"]').first().click().catch(() => {});
+    const file = await dl;
+    const csv = file ? require('fs').readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '') : '';
+    return csv.split(/\r?\n/).filter(Boolean).map((l) => l.split(',').map((c) => c.replace(/^"|"$/g, '')));
+  };
+  let lines = await staffCsv();
+  let head = lines[0] || [];
   const col = (r, name) => (r || [])[head.indexOf(name)];
   const one = lines.find((r) => r.includes('Regional One'));
   const pp = lines.find((r) => r.includes('STAFF Number1'));
@@ -177,9 +176,11 @@ async function api(route) {
 
   // ---- back on KPI Performance: the staff grades set in Staff Directory
   await p.locator('aside, nav').getByText('KPI Performance', { exact: true }).first().click(); await sleep(2500);
-  ok(await staffRow('Regional Two').locator('[data-kpi-staff-grade="B"]').count() === 1 && await staffRow('Regional One').locator('[data-kpi-staff-grade="A"]').count() === 1,
-    'KPI Performance follows Staff Directory (Regional Two: B, Regional One: A)');
-  ok(/Suburb Plus/.test(await staffRow('Regional Two').locator('[data-kpi-staff-grade]').getAttribute('title') || ''), 'the KPI badge uses the new name (Suburb Plus)');
+  ok(await p.locator('main [data-kpi-staff-grade]').count() === 0, 'still no grade badge on KPI Performance');
+  lines = await staffCsv(); head = lines[0] || [];
+  const two2 = lines.find((r) => r.includes('Regional Two')), one2 = lines.find((r) => r.includes('Regional One'));
+  ok(col(two2, 'Regional Grade') === 'Suburb Plus' && col(one2, 'Regional Grade') === 'Prime Province Plus',
+    'KPI Performance follows Staff Directory (CSV: Regional Two Suburb Plus = B, Regional One Prime Province Plus = A)', { two2, one2 });
   if (shots) await p.locator('main table').first().screenshot({ path: shots + '/regional-grades-kpi.png' });
 
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));

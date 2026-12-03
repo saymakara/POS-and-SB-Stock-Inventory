@@ -179,13 +179,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
               title="Points for Regional staff. Empty = the same as Phnom Penh."
               onChange={(e) => setRegDraft(e.target.value)}
               className={`w-20 px-2 py-1 text-right font-figure font-medium rounded-lg border bg-white tabular-nums focus:ring-1 focus:ring-[#002F4A] outline-none placeholder:text-slate-400 ${
-                regValid ? 'border-slate-200 text-violet-700' : 'border-rose-300 text-rose-700'
+                regValid ? 'border-slate-200 text-slate-600' : 'border-rose-300 text-rose-700'
               }`}
             />
             <span className="text-xs text-slate-500">pts</span>
           </div>
         ) : (
-          <span className="font-figure font-medium tabular-nums text-violet-700" title="Regional staff">
+          <span className="font-figure font-medium tabular-nums text-slate-600" title="Regional staff">
             {typeof rule.pointsRegional === 'number' ? `${fmtPts(rule.pointsRegional)} pts` : <span className="text-slate-400">{fmtPts(rule.points)} pts (same)</span>}
           </span>
         )}
@@ -542,7 +542,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           <div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-900">
             <Target className="w-4 h-4 text-[#002F4A]" />
             <span>KPI Target Points, Work Days &amp; Holiday Settings</span>
-            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${isReg ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-sky-50 text-[#1e5b88] border-sky-200'}`}>
+            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${isReg ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-sky-50 text-[#1e5b88] border-sky-200'}`}>
               {isReg ? 'Regional' : 'Phnom Penh'}
             </span>
           </div>
@@ -841,10 +841,10 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                             return { ...prev, regional: reg };
                           });
                         }}
-                        className="mt-1 w-full text-base font-bold text-violet-800 tabular-nums px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-violet-400 outline-none placeholder:text-slate-400 placeholder:font-normal"
+                        className="mt-1 w-full text-base font-bold text-slate-700 tabular-nums px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 outline-none placeholder:text-slate-400 placeholder:font-normal"
                       />
                     ) : (
-                      <div className="text-base font-bold text-violet-800 tabular-nums mt-1">
+                      <div className="text-base font-bold text-slate-700 tabular-nums mt-1">
                         {typeof v === 'number' ? <>{fmtPts(v)} <span className="text-xs font-normal text-slate-500">pts</span></> : <span className="text-sm font-medium text-slate-400">Same</span>}
                       </div>
                     )}
@@ -904,7 +904,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           <div className="flex flex-wrap items-center gap-2">
             <Settings2 className="w-4 h-4 text-[#1e5b88] shrink-0" aria-hidden />
             <h3 className="text-[13.5px] font-semibold text-slate-900">KPI Point Matrix</h3>
-            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${isReg ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-sky-50 text-[#1e5b88] border-sky-200'}`}>
+            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${isReg ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-sky-50 text-[#1e5b88] border-sky-200'}`}>
               {isReg ? 'Regional' : 'Phnom Penh'}
             </span>
             <span className="text-[12px] text-slate-500 font-medium">
