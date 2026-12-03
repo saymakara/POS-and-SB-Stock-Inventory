@@ -112,6 +112,89 @@ export const KPI_REGIONAL_TARGET_KEYS = [
 ] as const;
 export type KpiRegionalTargetKey = typeof KPI_REGIONAL_TARGET_KEYS[number];
 
+/** (3 Dec 2026) Regional KPI grades: three standards (A, B, C) with a name the Super Admin can change */
+export type KpiGradeId = 'A' | 'B' | 'C';
+export const KPI_GRADE_IDS: readonly KpiGradeId[] = ['A', 'B', 'C'];
+export interface KpiRegionalGrade {
+  id: KpiGradeId;
+  name: string;
+  staffDailyTarget: number;
+  staffWeeklyTarget: number;
+  staffMonthlyTarget: number;
+  staffQuarterlyTarget: number;
+}
+export interface KpiRegionalGrades {
+  grades: KpiRegionalGrade[];
+  /** branch id -> grade; a branch not listed (and staff with no branch) use `defaultGrade` */
+  branches: Record<string, KpiGradeId>;
+  defaultGrade: KpiGradeId;
+}
+export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
+
+/** The grade of a Regional branch (its own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
+export function kpiGradeForBranch(g: KpiRegionalGrades | null | undefined, branchId: string | null | undefined): KpiRegionalGrade | null {
+  if (!g || !g.grades.length) return null;
+  const id = (branchId && g.branches[String(branchId).trim()]) || g.defaultGrade;
+  return g.grades.find((x) => x.id === id) || g.grades[0];
+}
+
+/** A grade's staff target for a period kind. */
+export function kpiGradeStaffTarget(grade: KpiRegionalGrade, kind: KpiTargetKind): number {
+  return kind === 'daily' ? grade.staffDailyTarget
+    : kind === 'weekly' ? grade.staffWeeklyTarget
+    : kind === 'quarterly' ? grade.staffQuarterlyTarget
+    : grade.staffMonthlyTarget;
+}
+
+const isGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapGrades(g: any): KpiRegionalGrades | null {
+  if (!g || !Array.isArray(g.grades)) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const grades: KpiRegionalGrade[] = KPI_GRADE_IDS.map((id) => g.grades.find((x: any) => x && String(x.id).toUpperCase() === id)).filter(Boolean)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map((x: any) => ({
+      id: String(x.id).toUpperCase() as KpiGradeId,
+      name: String(x.name || `Grade ${String(x.id).toUpperCase()}`),
+      staffDailyTarget: Number(x.staff_daily_target) || 0,
+      staffWeeklyTarget: Number(x.staff_weekly_target) || 0,
+      staffMonthlyTarget: Number(x.staff_monthly_target) || 0,
+      staffQuarterlyTarget: Number(x.staff_quarterly_target) || 0,
+    }));
+  if (!grades.length) return null;
+  const branches: Record<string, KpiGradeId> = {};
+  if (g.branches && typeof g.branches === 'object') {
+    Object.entries(g.branches).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) branches[k] = u; });
+  }
+  const def = String(g.default || 'A').toUpperCase();
+  return { grades, branches, defaultGrade: isGradeId(def) ? def : 'A' };
+}
+
+/** (3 Dec 2026) Save the Regional grades (Super Admin only). */
+export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
+  const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
+    p: {
+      grades: g.grades.map((x) => ({
+        id: x.id, name: x.name.trim(),
+        staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
+        staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
+      })),
+      branches: g.branches,
+      default: g.defaultGrade,
+    },
+  });
+  if (error) {
+    if (/kpi_save_regional_grades|schema cache|does not exist/i.test(error.message)) {
+      throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+    }
+    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
+  }
+  const mapped = mapTargets(data);
+  patchCachedKpiTargets(mapped);
+  emitPortalSync(['kpi'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
 export interface KpiTargets {
   branchDailyTarget: number;
   branchWeeklyTarget: number;
@@ -127,6 +210,8 @@ export interface KpiTargets {
   workingDaysMode: 'mon_fri' | 'mon_sat' | 'custom';
   /** (2 Dec 2026) Regional targets; null / missing = the same as Phnom Penh */
   regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
+  /** (3 Dec 2026) Regional grades A / B / C; null = not set up yet (SQL of 3 Dec 2026 not run) */
+  regionalGrades?: KpiRegionalGrades | null;
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -765,6 +850,7 @@ function mapTargets(t: any): KpiTargets {
       staffMonthlyTarget: numOrNull(t?.reg_staff_monthly_target),
       staffQuarterlyTarget: numOrNull(t?.reg_staff_quarterly_target),
     },
+    regionalGrades: mapGrades(t?.reg_grades),
     updatedBy: t?.updated_by || null,
     updatedAt: t?.updated_at || null,
   };
