@@ -95,7 +95,7 @@ export const MvStaffSection: React.FC<{
         } else if (Date.now() - started > WAIT_MS) {
           stopPoll();
           setWaiting(null);
-          setErr('The Merchant Visit app has not answered yet. It sends the Staff tab on its 5-minute timer: check that the app is linked to the portal (Script Properties) and try again, or use the Sheet menu "Send staff to portal".');
+          setErr('The Merchant Visit app has not answered yet. It needs version 4.12.0 or later (it sends the Staff tab on its 5-minute timer). In the Merchant Visit Sheet, use the menu Portal > "Send staff list to the portal now" to send it at once.');
         }
       }).catch(() => undefined);
     }, POLL_MS);
@@ -158,6 +158,15 @@ export const MvStaffSection: React.FC<{
         </div>
       )}
       {err && <div className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">{err}</div>}
+      {/* (03 Dec 2026) asked before, never answered: the app is older than 4.12.0 (it does not know this request yet) */}
+      {isAdmin && !waiting && !err && data?.ready !== false && !data?.state.lastSyncAt && data?.state.requestedAt
+        && Date.now() - Date.parse(data.state.requestedAt) > 10 * 60_000 && (
+        <div className="mx-5 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status" data-mv-staff-never>
+          Sync was requested at {fmtWhen(data.state.requestedAt)}, but the Merchant Visit app has never sent its Staff tab.
+          Install Merchant Visit <strong>4.12.0</strong> (Code.gs and Index.html, then Deploy &gt; Manage deployments &gt; New version),
+          then in the Merchant Visit Sheet use the menu Portal &gt; <strong>Send staff list to the portal now</strong>.
+        </div>
+      )}
 
       <div className="px-5 py-3 flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-xs" role="tablist" aria-label="Merchant Visit staff region">

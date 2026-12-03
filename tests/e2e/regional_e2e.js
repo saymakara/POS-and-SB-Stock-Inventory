@@ -87,6 +87,11 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   // ---- Settings -> KPI: Regional points and targets
   await p.locator('aside, nav').getByText('Settings', { exact: true }).first().click(); await sleep(1500);
   await p.getByText('KPI Points & Rules').first().click().catch(() => {}); await sleep(1500);
+  // (03 Dec 2026) one region at a time: Phnom Penh first (its points and targets only), then the Regional tab
+  ok(await p.locator('[data-kpi-region-tab="PP"]').getAttribute('aria-selected') === 'true' && await p.locator('[data-kpi-regional-points]').count() === 0
+    && await p.locator('[data-kpi-pp-targets]').count() === 1 && await p.locator('[data-kpi-regional-targets]').count() === 0, 'KPI settings: Phnom Penh tab first - Phnom Penh points and targets only');
+  await p.locator('[data-kpi-region-tab="REG"]').click(); await sleep(500);
+  ok(await p.locator('input[aria-label^="Points for"]').count() === 0 && await p.locator('[data-kpi-pp-targets]').count() === 0, 'Regional tab: Regional points and targets only');
   const regInput = p.locator('[data-kpi-regional-points="KHQR_INSTALL"]');
   ok(await regInput.count() === 1 && await regInput.inputValue() === '3', 'KPI Point Matrix: "Regional Point" column (KHQR install 3)');
   ok(await p.locator('[data-kpi-regional-points="POS_INSTALL"]').inputValue() === '' && await p.locator('[data-kpi-regional-points="POS_INSTALL"]').getAttribute('placeholder') === '5', 'empty Regional point = the same as Phnom Penh (shown as a hint)');
