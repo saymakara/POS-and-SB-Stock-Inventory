@@ -1159,11 +1159,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [customTo, setCustomTo] = useState<string>(() => todayPP());
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const periodMenuRef = useRef<HTMLDivElement | null>(null);
+  // (3 Dec 2026) the same menu also opens from the floating switch at the bottom right
+  const [periodMenuAt, setPeriodMenuAt] = useState<'hero' | 'float'>('hero');
+  const floatPeriodRef = useRef<HTMLDivElement | null>(null);
+  const togglePeriodMenu = (where: 'hero' | 'float') => {
+    if (periodMenuOpen && periodMenuAt === where) { setPeriodMenuOpen(false); return; }
+    setPeriodMenuAt(where);
+    setPeriodMenuOpen(true);
+  };
 
   useEffect(() => {
     if (!periodMenuOpen) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (periodMenuRef.current && !periodMenuRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (!periodMenuRef.current?.contains(t) && !floatPeriodRef.current?.contains(t)) {
         setPeriodMenuOpen(false);
       }
     };
@@ -1285,6 +1294,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!showFloatingMetricToggle && periodMenuAt === 'float') setPeriodMenuOpen(false);
+  }, [showFloatingMetricToggle, periodMenuAt]);
 
   // Management KPI Exemption reactive synchronization
   const [exemptVersion, setExemptVersion] = useState(0);
@@ -4637,70 +4650,31 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [reversedTimeSeries, granularity]);
 
-  // (3 Dec 2026, speed) drawn again only when what it shows changes
-  const statsSection = useMemo(() => (
-    <section
-        className={`relative ${periodMenuOpen ? 'z-30' : 'overflow-hidden'} rounded-3xl p-6 sm:p-8 border shadow-sm bg-slate-100 border-slate-200/90 text-slate-900`}
-        aria-label="KPI Performance statistics"
-      >
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="max-w-3xl">
-            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
-              <BarChart3 className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
-              <span>
-                KPI Performance{' '}
-                <span className="text-slate-500 font-semibold text-xl sm:text-2xl lg:text-[26px]">
-                  · Branch &amp; Staff Analytics
-                </span>
-              </span>
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <InstantPillTabs
-              value={regionView}
-              onChange={handleRegionViewChange}
-              items={regionTabItems}
-              ariaLabel="KPI region"
-              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
-              layoutId="kpi-region-pill"
-              transition={SPRING}
-            />
-            <InstantPillTabs
-              trackRef={heroMetricToggleRef}
-              value={metricMode}
-              onChange={handleMetricModeChange}
-              items={metricModeItems}
-              ariaLabel="KPI metric mode"
-              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
-              layoutId="kpi-metric-mode-pill"
-              transition={SPRING}
-            />
-            <div ref={periodMenuRef} className="relative">
+  // (3 Dec 2026) the period button + its date menu: in the page header and in the floating switch (menu opens upward there)
+  const renderPeriodControl = (where: 'hero' | 'float') => (
+            <div ref={where === 'float' ? floatPeriodRef : periodMenuRef} className="relative" data-kpi-period={where}>
               {period === 'CUSTOM' ? (
-                <div className="inline-flex items-center p-0.5 rounded-xl border bg-[#eaf4f2] border-[#c3e0da] text-[#1d5c55] shadow-2xs gap-0.5">
+                <div className={`inline-flex items-center p-0.5 ${where === 'float' ? 'rounded-full' : 'rounded-xl'} border bg-white border-slate-200/90 text-slate-800 shadow-2xs gap-0.5`}>
                   <button
                     type="button"
                     onClick={() => stepCustomPeriod(-1)}
                     aria-label={isSingleCustomDate ? 'Previous day' : 'Previous date range'}
                     title={isSingleCustomDate ? 'Previous day' : 'Previous date range'}
-                    className="btn-press p-1.5 rounded-lg text-[#1d5c55] hover:bg-white/80 cursor-pointer transition-colors"
+                    className="btn-press p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" aria-hidden />
                   </button>
                   <button
                     type="button"
                     aria-label="Period and custom date filter"
-                    aria-expanded={periodMenuOpen}
+                    aria-expanded={periodMenuOpen && periodMenuAt === where}
                     aria-haspopup="dialog"
-                    onClick={() => setPeriodMenuOpen((o) => !o)}
-                    className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-[#1d5c55] hover:bg-white/80 cursor-pointer transition-colors"
+                    onClick={() => togglePeriodMenu(where)}
+                    className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
                   >
                     <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden />
                     <span className="whitespace-nowrap">{activePeriodLabel}</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen ? 'rotate-180' : ''}`} aria-hidden />
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen && periodMenuAt === where ? 'rotate-180' : ''}`} aria-hidden />
                   </button>
                   <button
                     type="button"
@@ -4708,7 +4682,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     disabled={!canStepCustomForward}
                     aria-label={isSingleCustomDate ? 'Next day' : 'Next date range'}
                     title={isSingleCustomDate ? 'Next day' : 'Next date range'}
-                    className="btn-press p-1.5 rounded-lg text-[#1d5c55] hover:bg-white/80 disabled:opacity-35 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="btn-press p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none cursor-pointer transition-colors"
                   >
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden />
                   </button>
@@ -4717,26 +4691,22 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 <button
                   type="button"
                   aria-label="Period and custom date filter"
-                  aria-expanded={periodMenuOpen}
+                  aria-expanded={periodMenuOpen && periodMenuAt === where}
                   aria-haspopup="dialog"
-                  onClick={() => setPeriodMenuOpen((o) => !o)}
-                  className={`btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm border shadow-2xs cursor-pointer transition-colors ${
-                    period !== 'ALL'
-                      ? 'bg-[#eaf4f2] hover:bg-[#e1efec] text-[#1d5c55] border-[#c3e0da] font-semibold'
-                      : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90 font-normal'
-                  }`}
+                  onClick={() => togglePeriodMenu(where)}
+                  className={`btn-press inline-flex items-center gap-2 ${where === 'float' ? 'px-3 py-1.5 rounded-full' : 'px-3.5 py-2 rounded-xl'} text-xs sm:text-sm border shadow-2xs cursor-pointer transition-colors bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90 font-medium`}
                 >
-                  <Calendar className={`w-3.5 h-3.5 shrink-0 ${period !== 'ALL' ? 'text-[#1d5c55]' : 'text-slate-500'}`} aria-hidden />
+                  <Calendar className="w-3.5 h-3.5 shrink-0 text-slate-500" aria-hidden />
                   <span className="whitespace-nowrap">{activePeriodLabel}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen ? 'rotate-180' : ''}`} aria-hidden />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen && periodMenuAt === where ? 'rotate-180' : ''}`} aria-hidden />
                 </button>
               )}
 
-              {periodMenuOpen && (
+              {periodMenuOpen && periodMenuAt === where && (
                 <div
                   role="dialog"
                   aria-label="Filter KPI view by date or period"
-                  className="absolute right-0 mt-2 w-[330px] sm:w-[376px] rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] p-3.5 space-y-3 z-50"
+                  className={`absolute right-0 ${where === 'float' ? 'bottom-full mb-2 max-h-[calc(100vh-7rem)] overflow-y-auto' : 'mt-2'} w-[330px] sm:w-[376px] rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] p-3.5 space-y-3 z-50`}
                 >
                   {/* 1. Specific Single Date */}
                   <div>
@@ -4881,6 +4851,50 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 </div>
               )}
             </div>
+  );
+
+  // (3 Dec 2026, speed) drawn again only when what it shows changes
+  const statsSection = useMemo(() => (
+    <section
+        className={`relative ${periodMenuOpen ? 'z-30' : 'overflow-hidden'} rounded-3xl p-6 sm:p-8 border shadow-sm bg-slate-100 border-slate-200/90 text-slate-900`}
+        aria-label="KPI Performance statistics"
+      >
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="max-w-3xl">
+            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
+              <BarChart3 className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
+              <span>
+                KPI Performance{' '}
+                <span className="text-slate-500 font-semibold text-xl sm:text-2xl lg:text-[26px]">
+                  · Branch &amp; Staff Analytics
+                </span>
+              </span>
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <InstantPillTabs
+              value={regionView}
+              onChange={handleRegionViewChange}
+              items={regionTabItems}
+              ariaLabel="KPI region"
+              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              layoutId="kpi-region-pill"
+              transition={SPRING}
+            />
+            <InstantPillTabs
+              trackRef={heroMetricToggleRef}
+              value={metricMode}
+              onChange={handleMetricModeChange}
+              items={metricModeItems}
+              ariaLabel="KPI metric mode"
+              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              layoutId="kpi-metric-mode-pill"
+              transition={SPRING}
+            />
+            {renderPeriodControl('hero')}
             <button
               type="button"
               onClick={forceReload}
@@ -5020,7 +5034,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           )}
         </div>
       </section>
-  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, period, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
+    // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
@@ -8398,7 +8414,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         {tableSection}
       </div>
 
-      {/* Floating bottom-right By Points / Task Count switch shown once scrolled past top header */}
+      {/* Floating bottom-right All / Phnom Penh / Regional and By Points / Task Count switches, shown once scrolled past the top header */}
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {showFloatingMetricToggle && (
@@ -8408,8 +8424,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.94 }}
               transition={SPRING}
-              className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 rounded-full p-1 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5"
+              className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 rounded-[22px] sm:rounded-full p-1 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 flex flex-col sm:flex-row items-end sm:items-center gap-1"
+              data-kpi-floating-switches
             >
+              {/* (3 Dec 2026) the region filter travels with the page too */}
+              <InstantPillTabs
+                value={regionView}
+                onChange={handleRegionViewChange}
+                items={regionTabItems}
+                ariaLabel="KPI region quick switch"
+                trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+                btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+                layoutId="kpi-region-pill-floating"
+                transition={SPRING}
+              />
               <InstantPillTabs
                 value={metricMode}
                 onChange={handleMetricModeChange}
@@ -8420,6 +8448,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 layoutId="kpi-metric-mode-pill-floating"
                 transition={SPRING}
               />
+              {renderPeriodControl('float')}
             </motion.div>
           )}
         </AnimatePresence>,
