@@ -144,18 +144,24 @@ export function isUserInPhnomPenh(u: Pick<User, 'location'>): boolean {
 }
 
 /**
- * Branch Control scope: Phnom Penh branches only, following active Staff Directory users
- * (or retaining any Phnom Penh branch that currently holds active hardware units).
+ * Branch Control scope: Phnom Penh branches only, following the Phnom Penh staff of Merchant Visit Staff
+ * ((3 Dec 2026) the staff list; portal accounts only add to it) or any Phnom Penh branch holding active hardware units.
  */
 export function getControlledBranches(
   branches: Branch[],
   users: User[],
-  devices: Pick<Device, 'branchId' | 'archived'>[] = []
+  devices: Pick<Device, 'branchId' | 'archived'>[] = [],
+  mvStaff: MvStaffLike[] | null = null
 ): Branch[] {
   const staffBranches = new Set<string>();
   for (const u of users) {
     if (u.status === 'Suspended' || !isUserInPhnomPenh(u)) continue;
     const bId = String(u.branchId || '').trim();
+    if (bId) staffBranches.add(bId);
+  }
+  const mvLive = (mvStaff || []).filter((m) => m.active && m.inSheet && m.region !== 'Regional');
+  for (const m of mvLive) {
+    const bId = String(m.branchId || '').trim();
     if (bId) staffBranches.add(bId);
   }
 
@@ -166,7 +172,7 @@ export function getControlledBranches(
     if (bId) deviceBranches.add(bId);
   }
 
-  const hasDirectoryUsers = users.length > 0;
+  const hasDirectoryUsers = users.length > 0 || mvLive.length > 0;
   return branches.filter((b) => {
     if (!isPhnomPenhBranch(b)) return false;
     const code = String(b.code || '').trim();

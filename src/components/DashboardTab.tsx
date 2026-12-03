@@ -1497,8 +1497,8 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   );
   // stock figures (POS battery, SIM cards, materials) always Phnom Penh, whatever the region view
   const ppStockScope = useMemo(
-    () => buildPpDirectoryScope(branches, directoryUsers, cachedStaff),
-    [branches, directoryUsers, cachedStaff]
+    () => buildPpDirectoryScope(branches, directoryUsers, cachedStaff, { mvStaff: mvStaff?.staff }),
+    [branches, directoryUsers, cachedStaff, mvStaff]
   );
 
   const [kpiData, setKpiData] = useState<KpiDashboardData | null>(

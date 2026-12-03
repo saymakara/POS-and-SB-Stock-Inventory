@@ -34,7 +34,7 @@ import { newRecordId } from './utils/ids';
 import { canMove, moveError, statusOf, onMove } from './utils/stages';
 import { csvFile } from './utils/csv';
 import { deduplicateStaffList, normalizeStaffName, getStaffAliases } from './utils/staffUtils';
-import { fetchMvStaff, getCachedMvStaff } from './services/mvStaffService';
+import { fetchMvStaff, getCachedMvStaff, useMvStaff } from './services/mvStaffService';
 import { buildPpDirectoryScope, getControlledBranches, isPhnomPenhBranch, isUserInPhnomPenh } from './utils/fieldScope';
 import { tidFromMid } from './utils/tid';
 import { SaveGuard, throttled, watchNewVersion } from './utils/saveGuard';
@@ -2014,9 +2014,13 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   const [cachedStaffList, setCachedStaffList] = useState<StaffAccount[] | null>(() => getCachedStaff());
   useEffect(() => onStaffList(setCachedStaffList), []);
 
+  // (3 Dec 2026) Merchant Visit Staff is the staff list: its Phnom Penh staff decide which branches and which stock count
+  // (portal accounts only add to it - most field staff no longer have one)
+  const mvStaffData = useMvStaff();
+  const mvStaffList = mvStaffData?.staff;
   const ppDirectoryScope = useMemo(
-    () => buildPpDirectoryScope(branches, users, cachedStaffList),
-    [branches, users, cachedStaffList]
+    () => buildPpDirectoryScope(branches, users, cachedStaffList, { mvStaff: mvStaffList }),
+    [branches, users, cachedStaffList, mvStaffList]
   );
 
   const { ppScopedDevices, excludedDeviceSerials } = useMemo(() => {
@@ -2074,9 +2078,31 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   );
 
   const controlledBranches = useMemo(
-    () => getControlledBranches(branches, users, ppScopedDevices),
-    [branches, users, ppScopedDevices]
+    () => getControlledBranches(branches, users, ppScopedDevices, mvStaffList),
+    [branches, users, ppScopedDevices, mvStaffList]
   );
+
+  // Branch Codes: the staff of each branch = Phnom Penh Merchant Visit Staff (accounts only when that list is not loaded)
+  const ppBranchStaff = useMemo<User[]>(() => {
+    const live = (mvStaffList || []).filter((m) => m.active && m.inSheet && m.region === 'Phnom Penh');
+    if (!live.length) return ppActiveUsers;
+    const bn = new Map(branches.map((b) => [String(b.id), b.name]));
+    return live.map((m) => ({
+      uid: `mv:${m.staffId}`,
+      empId: m.staffId,
+      name: m.name,
+      label: m.name,
+      accessRole: 'BRANCH' as UserRole,
+      branchId: m.branchId,
+      branchName: bn.get(m.branchId) || m.branchText,
+      position: m.manager ? 'Manager' : m.zoneLead ? 'Zone Lead' : 'Merchant Support',
+      contact: '',
+      status: 'Operating' as UserStatus,
+      updatedAt: m.updatedAt,
+      location: 'Phnom Penh',
+      telegramUsername: m.telegram || undefined,
+    }));
+  }, [mvStaffList, ppActiveUsers, branches]);
 
   const useRawServerSummary = Boolean(serverStageSummary) && devices.length === 0;
 
@@ -5117,7 +5143,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     <BranchesTab
                       branches={controlledBranches}
                       devices={ppScopedDevices}
-                      users={ppActiveUsers}
+                      users={ppBranchStaff}
                       role={role}
                       theme={theme}
                       activeBranchId={selectedBranch}
