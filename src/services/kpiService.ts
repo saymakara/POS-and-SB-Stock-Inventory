@@ -533,6 +533,7 @@ export function clearKpiCache(): void {
   kpiBorn.clear();
   pendingSlicesToPersist.clear();
   pendingSeriesToPersist = false;
+  storageGen++;
   diskSlices.clear();
   hydrated = null;
   staleAt = 0;
@@ -588,27 +589,82 @@ function getSeriesBundle(): KpiSeriesBundle | null {
 }
 
 /** (26 Nov 2026) the summaries of today kept on disk for this person (persistCache): at most the 6 latest periods */
-const diskSlices = new Map<string, { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }>();
+const diskSlices = new Map<string, KpiDiskSlice>();
 const KPI_DISK_KEY = 'kpi_summary_v4';   // (27 Nov 2026) v4: adj_booth, booth_tasks, bo_*, total_pts
-interface KpiDiskCopy { day: string; series: KpiSeriesBundle | null; slices: [string, { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }][] }
+type KpiDiskSlice = { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number };
+/**
+ * (3 Dec 2026, speed) The series and the slices are kept as JSON text. Saving ~2 MB of objects to IndexedDB cloned
+ * them in one ~250 ms block on the main thread right after KPI Performance opened; the text is built in small idle
+ * pieces instead (stringifyInSlices) and the same text is reused for sessionStorage. Copies saved before as objects
+ * are still read.
+ */
+interface KpiDiskCopy { day: string; series: KpiSeriesBundle | string | null; slices: [string, KpiDiskSlice][] | string }
+
+/** Bumped by clearKpiCache: a save still running for the person who signed out stops. */
+let storageGen = 0;
+let storageChain: Promise<void> = Promise.resolve();
+
+function idleSlice(): Promise<void> {
+  return new Promise((resolve) => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => resolve(), { timeout: 1500 });
+    else window.setTimeout(resolve, 16);
+  });
+}
+
+const STRINGIFY_ROWS = 1200;
+/** The same text as JSON.stringify(obj), built one field (or 1,200 rows) per idle moment so no step blocks the screen. */
+async function stringifyInSlices(obj: object): Promise<string> {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || typeof v === 'function') continue;
+    if (Array.isArray(v) && v.length > STRINGIFY_ROWS) {
+      const rows: string[] = [];
+      for (let i = 0; i < v.length; i += STRINGIFY_ROWS) {
+        await idleSlice();
+        rows.push(JSON.stringify(v.slice(i, i + STRINGIFY_ROWS)).slice(1, -1));
+      }
+      parts.push(`${JSON.stringify(k)}:[${rows.join(',')}]`);
+    } else {
+      await idleSlice();
+      parts.push(`${JSON.stringify(k)}:${JSON.stringify(v)}`);
+    }
+  }
+  return `{${parts.join(',')}}`;
+}
+
+async function writeKpiStorage(): Promise<void> {
+  const gen = storageGen;
+  const owner = cacheOwner();
+  const series = latestSeries;
+  const writeSeries = pendingSeriesToPersist && !!series;
+  pendingSeriesToPersist = false;
+  const slices = new Map(pendingSlicesToPersist);
+  pendingSlicesToPersist.clear();
+  const today = todayPP();
+  const toDisk = !!owner && !!series && series.dateKey === today && (writeSeries || slices.size > 0);
+  if (toDisk) slices.forEach((slice, key) => rememberSlice(key, slice));
+  let seriesJson: string | null = null;
+  if (series && (writeSeries || toDisk)) seriesJson = await stringifyInSlices(series);
+  if (gen !== storageGen) return;
+  try {
+    if (writeSeries && series && seriesJson) sessionStorage.setItem(SESSION_SERIES_PREFIX + series.dateKey, seriesJson);
+  } catch { /* ignore quota errors */ }
+  for (const [key, slice] of slices) {
+    await idleSlice();
+    if (gen !== storageGen) return;
+    try { sessionStorage.setItem(SESSION_CACHE_PREFIX + key, JSON.stringify(slice)); } catch { /* ignore quota errors */ }
+  }
+  if (toDisk && series && seriesJson && owner === cacheOwner()) {
+    await idleSlice();
+    if (gen !== storageGen) return;
+    persistPut<KpiDiskCopy>(owner, KPI_DISK_KEY, { day: series.dateKey, series: seriesJson, slices: JSON.stringify(Array.from(diskSlices.entries())) });
+  }
+}
 
 function flushKpiStorageWrites(): void {
   pendingStorageTimer = null;
-  const owner = cacheOwner();
-  if (owner && (pendingSeriesToPersist || pendingSlicesToPersist.size) && latestSeries && latestSeries.dateKey === todayPP()) {
-    pendingSlicesToPersist.forEach((slice, key) => rememberSlice(key, slice));
-    persistPut<KpiDiskCopy>(owner, KPI_DISK_KEY, { day: latestSeries.dateKey, series: latestSeries, slices: Array.from(diskSlices.entries()) });
-  }
-  try {
-    if (pendingSeriesToPersist && latestSeries) {
-      pendingSeriesToPersist = false;
-      sessionStorage.setItem(SESSION_SERIES_PREFIX + latestSeries.dateKey, JSON.stringify(latestSeries));
-    }
-    pendingSlicesToPersist.forEach((slice, key) => {
-      sessionStorage.setItem(SESSION_CACHE_PREFIX + key, JSON.stringify(slice));
-    });
-    pendingSlicesToPersist.clear();
-  } catch { /* ignore quota errors */ }
+  storageChain = storageChain.then(writeKpiStorage).catch(() => { /* storage unavailable */ });
 }
 
 function scheduleKpiStorageFlush(): void {
@@ -621,7 +677,7 @@ function scheduleKpiStorageFlush(): void {
   }
 }
 
-function rememberSlice(key: string, slice: { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }): void {
+function rememberSlice(key: string, slice: KpiDiskSlice): void {
   diskSlices.delete(key);
   diskSlices.set(key, slice);
   while (diskSlices.size > 6) diskSlices.delete(diskSlices.keys().next().value as string);
@@ -639,17 +695,20 @@ export function hydrateKpiFromDisk(owner: string): Promise<boolean> {
     const today = todayPP();
     if (latestSeries && latestSeries.dateKey === today) return false;
     const copy = await persistGet<KpiDiskCopy>(owner, KPI_DISK_KEY, 18 * 3600_000);
-    if (!copy || copy.day !== today || !copy.series || copy.series.dateKey !== today) return false;
+    if (!copy || copy.day !== today || !copy.series) return false;
+    const series = typeof copy.series === 'string' ? (JSON.parse(copy.series) as KpiSeriesBundle) : copy.series;
+    if (!series || series.dateKey !== today) return false;
     if (latestSeries && latestSeries.dateKey === today) return false;      // the database answered first
-    latestSeries = copy.series;
-    for (const [key, slice] of copy.slices || []) {
+    const slices = typeof copy.slices === 'string' ? (JSON.parse(copy.slices) as [string, KpiDiskSlice][]) : copy.slices;
+    latestSeries = series;
+    for (const [key, slice] of slices || []) {
       rememberSlice(key, slice);
       if (summaryCache.has(key)) continue;
       summaryCache.set(key, {
         rules: slice.rules || [], targets: slice.targets || mapTargets(null), staff: slice.staff || [],
-        daily: copy.series.daily || [], weekly: copy.series.weekly || [], monthly: copy.series.monthly || [],
-        quarterly: copy.series.quarterly || [], monthlyStaff: copy.series.monthlyStaff || [],
-        dailyBranch: copy.series.dailyBranch || [], dailyStaff: copy.series.dailyStaff || [], dailyFrom: copy.series.dailyFrom ?? null,
+        daily: series.daily || [], weekly: series.weekly || [], monthly: series.monthly || [],
+        quarterly: series.quarterly || [], monthlyStaff: series.monthlyStaff || [],
+        dailyBranch: series.dailyBranch || [], dailyStaff: series.dailyStaff || [], dailyFrom: series.dailyFrom ?? null,
       });
     }
     try { window.dispatchEvent(new Event('portal:kpi-restored')); } catch { /* */ }
