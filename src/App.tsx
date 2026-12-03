@@ -82,7 +82,7 @@ import {
   SIM_BTN_PRIMARY_CLS,
 } from './components/RightDrawerShell';
 import { isSupabaseConfigured } from './lib/supabase';
-import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
+import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, deleteHistoricalMerchantsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
 import { onPortalSync, emitPortalSync, type SyncDomain } from './utils/portalSync';
 import { signOutEverywhere, clearLocalCaches } from './components/AuthGate';
 import {
@@ -3912,6 +3912,28 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     }).catch((e) => triggerToast(e instanceof Error ? e.message : String(e)));
   };
 
+  // (3 Dec 2026) Super Admin: delete Merchant History records
+  const handleDeleteHistory = async (recs: HistoricalMerchantRecord[], reason: string): Promise<boolean> => {
+    if (role !== 'SUPER_ADMIN') { triggerToast('Only a Super Admin can delete Merchant History records.'); return false; }
+    const ids = new Set(recs.map((r) => r.recordId));
+    if (!isSupabaseConfigured) {
+      setHistoricalMerchants((prev) => prev.filter((h) => !ids.has(h.recordId)));
+      triggerToast(`${ids.size} Merchant History record(s) deleted.`);
+      return true;
+    }
+    try {
+      const gone = new Set(await deleteHistoricalMerchantsOnServer(recs, reason, operatorLabel || ''));
+      gone.forEach((id) => syncedHist.current.add(id));                  // never sent back to the server
+      setHistoricalMerchants((prev) => prev.filter((h) => !gone.has(h.recordId)));
+      const missed = recs.length - gone.size;
+      triggerToast(`${gone.size} Merchant History record(s) deleted.${missed > 0 ? ` ${missed} could not be deleted.` : ''}`);
+      return true;
+    } catch (e) {
+      triggerToast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  };
+
   const handleConfirmFulfillment = (selectedSerials: string[]) => {
     if (!fulfillingRequisition) return;
     const chosen = new Set(selectedSerials);
@@ -4937,6 +4959,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
                   {shownTab === 'merchant_history' && (
                     <MerchantHistoryTab
+                      onDeleteRecords={handleDeleteHistory}
                       records={ppScopedHistory}
                       branches={controlledBranches}
                       role={role}

@@ -155,7 +155,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   ok(/Phnom Penh\s*1/.test(await tabs.nth(1).innerText()) && /Regional\s*3/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 1, Regional 3');
   await tabs.nth(2).click(); await sleep(400);
   ok(await sec.locator('[data-mv-staff-row]').count() === 3, 'Regional tab: 3 staff');
-  const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(2).innerText().catch(() => '');
+  const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(3).innerText().catch(() => '');
   ok((idleBranch.match(/201/g) || []).length === 1 && /Siem Reap Branch/.test(idleBranch), 'Regional branch: the code once and the portal branch name', idleBranch);
   ok(/Zone-Lead/.test(await sec.locator('[data-mv-staff-row="30002"]').innerText()), 'Access shown (Zone-Lead)');
   await sec.locator('[data-mv-staff-sync]').click(); await sleep(800);
