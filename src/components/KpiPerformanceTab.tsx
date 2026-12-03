@@ -1285,7 +1285,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const loadTls = async () => {
       if (denied) return;
       try {
-        const rows = await fetchTeamLeads();
+        const rows = await fetchTeamLeads(60_000);   // (03 Dec 2026) a copy up to 1 minute old (was a call on every live update)
         if (!alive) return;
         const next = new Set<string>();
         rows.forEach((t) => {
