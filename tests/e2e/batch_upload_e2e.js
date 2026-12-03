@@ -4,6 +4,7 @@
 //   move    1,000 HQ stock units to a branch: the same, as moves carrying the version the page loaded
 //   refuse  the server finds a problem: nothing saved, window stays open, the problem shows on its row
 //   dup     a repeated battery serial and TIDs already used / repeated are caught before anything is sent
+//   kind    (3 Dec 2026) POS Terminal and Sound Box are separate: from the Sound Box page only Sound Box rows are accepted
 const { chromium } = require('playwright');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -141,6 +142,7 @@ if (!process.env.MODE && !process.env.ROWS) {
     { MODE: 'move', ROWS: '1000', COMMIT: '1' },
     { MODE: 'new', ROWS: '300', COMMIT: '1', REFUSE: '1' },
     { MODE: 'dup', ROWS: '4' },
+    { MODE: 'kind', ROWS: '3' },
   ];
   let bad = 0;
   for (const r of runs) {
@@ -156,12 +158,16 @@ if (!process.env.MODE && !process.env.ROWS) {
   const N = Number(process.env.ROWS || 5000), MODE = process.env.MODE || 'new';
   const fs = require('fs'), path = '/tmp/claude-0/-home-user/686d8e03-0881-5953-b7e9-a3bcf9d68a19/scratchpad/batchperf/batch_' + N + '_' + MODE + '.csv';
   const lines = ['Serial_SN,Product_Type,Model,Battery_Serial,Branch_Code,Branch_Name,Lifecycle_Stage,Assigned_Staff' + (MODE === 'dup' ? ',Merchant_Name,MID' : '')];
+  if (MODE === 'kind') lines.push(
+    'SBK0001,Sound Box,Q161 Pro,ZSB1,100,Head Office,HQ_STOCK,',
+    'WPK0002,POS Terminal,Wizar POS Q2 Pro,ZPB2,100,Head Office,HQ_STOCK,',
+    'XK0003,,,ZSB3,100,Head Office,HQ_STOCK,');
   if (MODE === 'dup') lines.push(
     'ZNEW01,POS Terminal,Wizar POS Q2 Pro,ZDUP,100,Head Office,HQ_STOCK,,,',
     'ZNEW02,POS Terminal,Wizar POS Q2 Pro,ZDUP,100,Head Office,HQ_STOCK,,,',
     'ZNEW03,POS Terminal,Wizar POS Q2 Pro,ZB3,105,Toul Kork Branch,CONFIGURING,SEOUN Chettra (25490),Shop A,200100000000001',
     'ZNEW04,POS Terminal,Wizar POS Q2 Pro,ZB4,105,Toul Kork Branch,CONFIGURING,SEOUN Chettra (25490),Shop B,209900000000001');
-  for (let i = 0; i < (MODE === 'dup' ? 0 : N); i++) {
+  for (let i = 0; i < (MODE === 'dup' || MODE === 'kind' ? 0 : N); i++) {
     if (MODE === 'new') lines.push(`WPNEW${String(i).padStart(7, '0')},POS Terminal,Wizar POS Q2 Pro,ZBAT${i},100,Head Office,HQ_STOCK,`);
     else lines.push(`EX${String(i * 3).padStart(8, '0')},POS Terminal,Wizar POS Q2 Pro,,105,Toul Kork Branch,BRANCH_RESERVE,SEOUN Chettra (25490)`);   // HQ stock -> branch
   }
@@ -174,11 +180,43 @@ if (!process.env.MODE && !process.env.ROWS) {
   await p.goto('http://127.0.0.1:8500/index.html'); await sleep(1500);
   await p.fill('#empId', '8986'); await p.fill('#pw', 'Secret123'); await p.click('button[type=submit]'); await sleep(6000);
   await p.getByText('Stock Inventory', { exact: true }).first().click(); await sleep(2500);
+  if (MODE === 'kind') {
+    // POS Terminal page: the window is for POS Terminal only
+    await p.getByRole('button', { name: /Upload CSV/ }).first().click(); await sleep(1500);
+    const posTxt = await p.evaluate(() => document.body.innerText);
+    ok(/Batch POS Terminal Stock Intake/.test(posTxt) && /POS Terminal only/.test(posTxt) && /Sound Box serials are uploaded from the Sound Box page/.test(posTxt), 'POS Terminal page: "Batch POS Terminal Stock Intake", POS Terminal only');
+    await p.getByRole('tab', { name: /Method B/ }).click(); await sleep(400);
+    const mb = await p.evaluate(() => document.body.innerText);
+    ok(/POS Terminal Serials/.test(mb) && !/Sound Box Serials/.test(mb), 'POS Terminal page, Method B: only the POS Terminal serials box');
+    await p.getByRole('button', { name: 'Close' }).first().click(); await sleep(800);
+    // Sound Box page (Stock Inventory > Sound Box)
+    await p.locator('aside, nav').getByText('Sound Box', { exact: true }).last().click(); await sleep(2500);
+  }
   await p.getByRole('button', { name: /Upload CSV/ }).first().click(); await sleep(1500);
+  if (MODE === 'kind') {
+    const t = await p.evaluate(() => document.body.innerText);
+    ok(/Batch Sound Box Stock Intake/.test(t) && /Sound Box only/.test(t) && !/\d+ POS\b/.test(t.split('Upload Sound Box CSV File')[0]), 'Sound Box page: "Batch Sound Box Stock Intake", Sound Box only, no POS counter');
+  }
   const cdp = await ctx.newCDPSession(p); if (process.env.CPU) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
   await p.evaluate(() => { window.__lt = []; window.__t0 = performance.now(); });
   await p.locator('input[type=file][accept=".csv,.txt"]').first().setInputFiles(path);
   const t0 = Date.now();
+  if (MODE === 'kind') {
+    await p.waitForFunction(() => /Upload Halted/i.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
+    const txt = await p.evaluate(() => document.body.innerText);
+    const sent = (state.stageCalls || 0) + (state.commitCalls || 0) + (state.posts || 0) + (state.patches || 0);
+    ok(/This row is a POS Terminal\. This upload is for Sound Box only: upload POS Terminal serials from the POS Terminal page/.test(txt), 'the POS Terminal row is refused with a clear message');
+    ok(!/This row is a Sound Box/.test(txt), 'the Sound Box row and the row with no type (taken as Sound Box) are accepted');
+    ok(await p.getByRole('button', { name: /Review Intake Batch/ }).isDisabled() && sent === 0, 'halted until the POS row is removed; nothing sent');
+    // fix the file: Sound Box rows only
+    fs.writeFileSync(path, [lines[0], lines[1], lines[3]].join('\n'));
+    await p.locator('input[type=file][accept=".csv,.txt"]').first().setInputFiles(path); await sleep(1500);
+    const ready = await p.evaluate(() => document.body.innerText);
+    ok(/2 pre-validated serials ready/.test(ready) && /2 Sound Box/.test(ready), 'Sound Box rows only: 2 ready, both Sound Box');
+    await p.getByRole('button', { name: /Download Template/ }).first().click().catch(() => {});
+    ok(errs.length === 0, 'no page errors ' + errs.slice(0, 2).join(' | '));
+    await b.close(); process.exit(fails ? 1 : 0);
+  }
   if (MODE === 'dup') {
     await p.waitForFunction(() => /Upload Halted/i.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
     const txt = await p.evaluate(() => document.body.innerText);
@@ -216,7 +254,7 @@ if (!process.env.MODE && !process.env.ROWS) {
     await sleep(3000);
     const lt2 = await p.evaluate(() => window.__lt.filter((x) => x[0] >= window.__t0).map((x) => x[1]));
     const msg = await p.evaluate(() => { const m = document.body.innerText.match(/(Saved: [^\n]*|Nothing was saved[^\n]*)/); return m ? m[1].slice(0, 200) : ''; });
-    const open = await p.evaluate(() => /Batch Hardware Stock Intake/.test(document.body.innerText));
+    const open = await p.evaluate(() => /Batch [\w ]+ Stock Intake/.test(document.body.innerText));
     console.log(JSON.stringify({ save_ms: saveMs, stage_calls: state.stageCalls || 0, commit_calls: state.commitCalls || 0, rows_committed: state.committedRows || 0, post_requests: state.posts, patch_requests: state.patches, longest_freeze_ms: Math.max(0, ...lt2), window_still_open: open, message: msg }));
     ok(state.commitCalls === 1 && state.stageCalls === Math.ceil(N / 2000), 'one save step: ' + state.stageCalls + ' part(s) sent + 1 commit');
     ok(!state.posts && !state.patches, 'no per-unit or per-batch requests (' + (state.posts || 0) + ' POST, ' + (state.patches || 0) + ' PATCH)');

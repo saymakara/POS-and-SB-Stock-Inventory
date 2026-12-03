@@ -224,6 +224,8 @@ interface BatchUploadModalProps {
   theme?: ThemeMode;
   /** Signed-in operator's name/label, recorded as the person who stocked the units in. */
   operatorLabel?: string;
+  /** (3 Dec 2026) The stock page the upload was opened from: only this hardware type is accepted (null = both). */
+  deviceKind?: 'POS Terminal' | 'Sound Box' | null;
 }
 
 // Normalize column header for robust matching
@@ -338,7 +340,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   onCommitBatch,
   theme = 'light',
   operatorLabel = '',
+  deviceKind = null,
 }) => {
+  const kindLabel = deviceKind || 'Hardware';
+  const otherKind: 'POS Terminal' | 'Sound Box' | null = deviceKind ? (deviceKind === 'POS Terminal' ? 'Sound Box' : 'POS Terminal') : null;
+  const showPos = deviceKind !== 'Sound Box';
+  const showSb = deviceKind !== 'POS Terminal';
   const directoryUsers: User[] = useMemo(() => {
     if (users && users.length > 0) return users;
     try {
@@ -744,7 +751,17 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
           `Invalid Product_Type "${rawTypeStr}" (must be "POS Terminal" or "Sound Box")`
         );
       }
-      const itemType: 'POS Terminal' | 'Sound Box' = strictType || (serial.startsWith('SB') ? 'Sound Box' : 'POS Terminal');
+      const itemType: 'POS Terminal' | 'Sound Box' = rawTypeStr
+        ? strictType || (serial.startsWith('SB') ? 'Sound Box' : 'POS Terminal')
+        : deviceKind || strictType || 'POS Terminal';
+      if (deviceKind && rawTypeStr && strictType && strictType !== deviceKind) {
+        addErr(
+          colNumber('type', 3),
+          colLabel('type', 'Product_Type'),
+          'INVALID_TYPE',
+          `This row is a ${strictType}. This upload is for ${deviceKind} only: upload ${strictType} serials from the ${strictType} page`
+        );
+      }
       const isPos = itemType === 'POS Terminal';
       const rawModel = isPos ? cell(row, 'model') || posModel : 'Q161 Pro';
       const rawBattery = cell(row, 'batterySerial');
@@ -1033,12 +1050,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       });
     };
 
-    parseLinesForType(posPasteText, 'POS Terminal', posModel);
-    parseLinesForType(sbPasteText, 'Sound Box', sbModel);
+    if (showPos) parseLinesForType(posPasteText, 'POS Terminal', posModel);
+    if (showSb) parseLinesForType(sbPasteText, 'Sound Box', sbModel);
 
     return parsed;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posPasteText, sbPasteText, posModel, sbModel, defaultBranch, defaultStage, defaultBranchId, defaultStaff, branches, staffLabel, inventoryIndex, directoryUsers]);
+  }, [posPasteText, sbPasteText, posModel, sbModel, defaultBranch, defaultStage, defaultBranchId, defaultStaff, branches, staffLabel, inventoryIndex, directoryUsers, showPos, showSb]);
 
   const processCsvFile = (file: File) => {
     const sizeKb = (file.size / 1024).toFixed(1);
@@ -1148,13 +1165,13 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     const schema = CYCLE_SCHEMAS[cycle] || CYCLE_SCHEMAS.HQ_STOCK;
     const rows = [
       schema.columns.map((c) => c.label),
-      ...schema.sampleRows,
+      ...(deviceKind ? schema.sampleRows.filter((r) => r[1] === deviceKind) : schema.sampleRows),
     ];
     const blob = csvFile(rows);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = schema.filename;
+    link.download = deviceKind ? schema.filename.replace(/^template_/, deviceKind === 'Sound Box' ? 'template_sound_box_' : 'template_pos_terminal_') : schema.filename;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1537,14 +1554,22 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base font-bold text-white tracking-tight truncate">
-                    Batch Hardware Stock Intake
+                    Batch {kindLabel} Stock Intake
                   </h3>
+                  {deviceKind && (
+                    <span data-batch-kind={deviceKind} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${deviceKind === 'Sound Box' ? 'bg-[#a2a5e0]/25 text-white' : 'bg-[#5cc8ff]/20 text-white'}`}>
+                      {deviceKind === 'Sound Box' ? <Volume2 className="w-3 h-3" /> : <Cpu className="w-3 h-3" />}
+                      {deviceKind} only
+                    </span>
+                  )}
                   <span className={SIM_HEADER_TAG_CLS}>
                     {method === 'tableCsv' ? 'Table CSV Import' : 'By Hardware Type'}
                   </span>
                 </div>
                 <p className="text-[11.5px] text-slate-300 mt-0.5 truncate">
-                  Every row checked before upload and again on the server · saved all at once or not at all
+                  {deviceKind
+                    ? `${deviceKind} serials only · ${otherKind} serials are uploaded from the ${otherKind} page · saved all at once or not at all`
+                    : 'Every row checked before upload and again on the server · saved all at once or not at all'}
                 </p>
               </div>
             </div>
@@ -1641,19 +1666,23 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     />
                   )}
                   <Layers className="w-3.5 h-3.5 relative z-10 text-indigo-500" />
-                  <span className="relative z-10">Method B: By Hardware Type</span>
+                  <span className="relative z-10">{deviceKind ? `Method B: Paste ${deviceKind} Serials` : 'Method B: By Hardware Type'}</span>
                 </button>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
+                {showPos && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#184e77]/10 dark:bg-[#184e77]/30 border border-[#184e77]/20 dark:border-[#184e77]/40 text-[#184e77] dark:text-[#5cc8ff] font-mono font-bold text-[11px]">
                   <Cpu className="w-3 h-3 text-[#184e77] dark:text-[#5cc8ff]" />
                   <span>{validPosCount} POS</span>
                 </span>
+                )}
+                {showSb && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4F518C]/10 dark:bg-[#4F518C]/30 border border-[#4F518C]/20 dark:border-[#4F518C]/40 text-[#4F518C] dark:text-[#a2a5e0] font-mono font-bold text-[11px]">
                   <Volume2 className="w-3 h-3 text-[#4F518C] dark:text-[#a2a5e0]" />
                   <span>{validSbCount} Sound Box</span>
                 </span>
+                )}
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 font-mono font-bold text-[11px]">
                   <span>Total: {validItems.length}</span>
                 </span>
@@ -1834,7 +1863,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                          <span>Upload Table CSV File</span>
+                          <span>{deviceKind ? `Upload ${deviceKind} CSV File` : 'Upload Table CSV File'}</span>
                           {uploadedFileMeta && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono font-medium">
                               <FileText className="w-3 h-3" />
@@ -2037,8 +2066,9 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
 
               {/* METHOD B: 2 DEDICATED FIELDS (POS Terminal & Sound Box) */}
               {method === 'paste' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className={`grid grid-cols-1 gap-4 ${deviceKind ? '' : 'md:grid-cols-2'}`}>
                   {/* Field 1: POS Terminal */}
+                  {showPos && (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -2089,7 +2119,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                         </span>
                         <div>
                           <div className="text-xs font-extrabold text-[#184e77] dark:text-[#5cc8ff]">
-                            Field 1: POS Terminal Serials
+                            {deviceKind ? 'POS Terminal Serials' : 'Field 1: POS Terminal Serials'}
                           </div>
                           <div className="text-[10px] text-slate-500">
                             Type: POS Terminal
@@ -2154,7 +2184,9 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     )}
                   </div>
 
+                  )}
                   {/* Field 2: Sound Box */}
+                  {showSb && (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -2205,7 +2237,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                         </span>
                         <div>
                           <div className="text-xs font-extrabold text-[#4F518C] dark:text-[#a2a5e0]">
-                            Field 2: Sound Box Serials
+                            {deviceKind ? 'Sound Box Serials' : 'Field 2: Sound Box Serials'}
                           </div>
                           <div className="text-[10px] text-slate-500">
                             Type: Sound Box
@@ -2272,6 +2304,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               )}
 
@@ -2776,7 +2809,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     Hardware Breakdown
                   </span>
                   <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                    {validPosCount} POS · {validSbCount} Sound Box
+                    {deviceKind ? `${deviceKind === 'Sound Box' ? validSbCount : validPosCount} ${deviceKind}` : `${validPosCount} POS · ${validSbCount} Sound Box`}
                   </span>
                 </div>
 
