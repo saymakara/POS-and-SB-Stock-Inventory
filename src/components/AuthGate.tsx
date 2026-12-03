@@ -264,7 +264,7 @@ export const AuthGate: React.FC<{ children: (profile: StaffProfile | null) => Re
               // (25 Nov 2026) read once here and handed to the app's first count (it used to be read here and again by the
               // app a moment later, and the Dashboard waited for the second read)
               Promise.resolve(startEarly('pendgroups', () => sup.fetchPendingFieldEventGroups())),
-              sup.fetchBranchRegions(),                                   // (kept for the session; the count needs it)
+              // (03 Dec 2026) the branch regions the count needs now come with the branch list read at sign-in (no second read)
             ])
           )
           .catch(() => null),

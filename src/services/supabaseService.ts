@@ -1843,8 +1843,12 @@ let cachedBranchRegions: Record<string, string> | null = null;
 
 export const getCachedBranchRegions = (): Record<string, string> | null => cachedBranchRegions;
 
+// (03 Dec 2026, speed) the full branch list read (started at sign-in) also fills the regions, so the regions are not read
+// a second time while it is on its way
+let branchListRead: Promise<unknown> | null = null;
 export async function fetchBranchRegions(): Promise<Record<string, string>> {
   if (cachedBranchRegions) return cachedBranchRegions;
+  if (branchListRead) { await branchListRead.catch(() => null); if (cachedBranchRegions) return cachedBranchRegions; }
   return shareInflight('branchRegions', readBranchRegions);           // (25 Nov 2026) one read when asked twice at once
 }
 async function readBranchRegions(): Promise<Record<string, string>> {
@@ -2116,9 +2120,29 @@ export async function countAllPendingFieldEvents(): Promise<number | null> {
   } catch { return null; }
 }
 
+/** (03 Dec 2026, speed) The waiting-record groups do not depend on the scope or the branch list (those only filter them),
+ *  so a count asked again within a few seconds (the branch list arriving after sign-in, two badges at once) reuses the
+ *  same answer instead of asking the server again. Live changes and approvals pass maxAgeMs 0 and always read afresh. */
+let pendingGroupsCopy: { at: number; rows: Array<Record<string, any>> } | null = null;
+clearOnUserChange(() => { pendingGroupsCopy = null; });
+async function readPendingGroups(maxAgeMs: number): Promise<{ data: unknown; error: { message?: string } | null }> {
+  if (maxAgeMs > 0 && pendingGroupsCopy && Date.now() - pendingGroupsCopy.at <= maxAgeMs) return { data: pendingGroupsCopy.rows, error: null };
+  // the first count after sign-in uses the groups read at the sign-in tap (see startEarly in AuthGate)
+  const early = await takeEarly<Array<Record<string, any>>>('pendgroups');
+  const res = early
+    ? { data: early as unknown, error: null }
+    : await shareInflight('pendgroups', async () => {
+        const { data, error } = await supabase.rpc('pending_field_event_groups');
+        return { data: data as unknown, error: error as { message?: string } | null };
+      });
+  if (!res.error && Array.isArray(res.data)) pendingGroupsCopy = { at: Date.now(), rows: res.data as Array<Record<string, any>> };
+  return res;
+}
+
 export async function countPendingFieldEventsByType(
   scope: FieldScope = 'ALL',
-  branches: Branch[] = []
+  branches: Branch[] = [],
+  maxAgeMs = 10_000
 ): Promise<{ pos: number; sb: number } | null> {
   try {
     if (scope !== 'PHNOM_PENH') {
@@ -2134,9 +2158,7 @@ export async function countPendingFieldEventsByType(
 
     const regionsPromise = fetchBranchRegions();
     if (pendingGroupsRpcSupported !== false) {
-      // (25 Nov 2026) the first count after sign-in uses the groups read at the sign-in tap (see startEarly in AuthGate)
-      const early = await takeEarly<Array<Record<string, any>>>('pendgroups');
-      const { data: grpData, error: grpErr } = early ? { data: early, error: null } : await supabase.rpc('pending_field_event_groups');
+      const { data: grpData, error: grpErr } = await readPendingGroups(maxAgeMs);
       if (!grpErr && Array.isArray(grpData)) {
         pendingGroupsRpcSupported = true;
         const targets = (grpData as Array<Record<string, any>>).map((r) => ({
@@ -3205,13 +3227,23 @@ export async function fetchBranchesFromSupabase(
   const safeLimit = Math.max(1, Math.min(limit, 1000));
   const safeOffset = Math.max(0, offset);
   try {
-    const { data, error } = await supabase
-      .from('branches')
-      .select('id,code,name,region,active')
-      .order('id')
-      .limit(safeLimit)
-      .range(safeOffset, safeOffset + safeLimit - 1);
+    const read = Promise.resolve(
+      supabase
+        .from('branches')
+        .select('id,code,name,region,active')
+        .order('id')
+        .limit(safeLimit)
+        .range(safeOffset, safeOffset + safeLimit - 1)
+    );
+    if (safeOffset === 0) { branchListRead = read; void read.finally(() => { if (branchListRead === read) branchListRead = null; }).catch(() => null); }
+    const { data, error } = await read;
     if (error) throw error;
+    if (safeOffset === 0 && (data || []).length < safeLimit) {
+      // the whole list (inactive branches too: a waiting record can still name one) - the same map readBranchRegions makes
+      const m: Record<string, string> = {};
+      (data || []).forEach((b: any) => { m[String(b.id)] = String(b.region || ''); });
+      cachedBranchRegions = m;
+    }
     return (data || [])
       .filter((b: any) => b.active !== false)
       .map((b: any) => ({
