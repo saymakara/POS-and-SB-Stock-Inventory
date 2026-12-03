@@ -91,7 +91,6 @@ import {
   ChevronLeft,
   ChevronDown,
   Calendar,
-  MapPin,
   Activity,
   Inbox,
 } from 'lucide-react';
@@ -3535,21 +3534,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </div>
                 )}
               </div>
-            )}
-
-            {/* Directory Scope Badge (Admin HQ) */}
-            {isAdminLike && !branchScopedId && (
-              <span
-                className={`inline-flex items-center gap-1.5 text-[11.5px] rounded-full border px-2.5 py-1 font-semibold whitespace-nowrap ${
-                  isLight
-                    ? 'border-slate-200/90 bg-white text-slate-700 shadow-2xs'
-                    : 'border-slate-700 bg-slate-900/80 text-slate-200'
-                }`}
-                title="Scoped to active Phnom Penh staff from the Staff Directory"
-              >
-                <MapPin className={`w-3.5 h-3.5 shrink-0 ${isLight ? 'text-[#002F4A]' : 'text-sky-400'}`} aria-hidden="true" />
-                <span>Phnom Penh · Staff Directory</span>
-              </span>
             )}
 
             {/* Unified Utility Dock (Sync | Export) */}
