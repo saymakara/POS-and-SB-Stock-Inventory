@@ -1,9 +1,10 @@
 -- =====================================================================================================
 -- 20261203_10_regional_head_unit_branch_100.sql  (3 Dec 2026)
 --
--- In the Merchant Visit Staff tab, the Regional Head Unit and the Regional Support team have "Regional Head Unit" /
--- "Regional Support" as their branch, which is not a branch code, so KPI Performance showed them with no branch.
--- They sit at Head Office: branch 100. Their region stays Regional (Regional points, targets and filter).
+-- Staff that sit at Head Office are shown at branch 100 in KPI Performance:
+--   * Regional Head Unit / Regional Support: their branch text is not a branch code, so they showed no branch.
+--     Their region stays Regional (Regional points, targets and filter).
+--   * Special Shift (901): the Special Shift team belongs to Head Office. Region stays Phnom Penh.
 --   1. a small rule on public.mv_staff: that branch text -> branch 100 (kept after every sync from the app);
 --   2. the staff already in the list are set to branch 100;
 --   3. the saved KPI figures are cleared, so KPI Performance shows the new branch at once.
@@ -20,6 +21,8 @@ as $$
 begin
   if new.branch_id is null and new.branch_text ~* '^\s*regional\s+(head\s+unit|support)\s*$' then
     new.branch_id := '100';
+  elsif new.branch_id = '901' or new.branch_text ~* '^\s*(901\s*[-·:]?\s*)?special\s+shift\s*$' then
+    new.branch_id := '100';
   end if;
   return new;
 end $$;
@@ -32,15 +35,17 @@ create trigger mv_staff_head_office_branch
 
 update public.mv_staff
    set branch_id = '100'
- where branch_id is null
-   and branch_text ~* '^\s*regional\s+(head\s+unit|support)\s*$';
+ where (branch_id is null and branch_text ~* '^\s*regional\s+(head\s+unit|support)\s*$')
+    or ((branch_id = '901' or branch_text ~* '^\s*(901\s*[-·:]?\s*)?special\s+shift\s*$') and branch_id is distinct from '100');
 
 delete from app.kpi_summary_cache where true;
 
 commit;
 
--- check: every Regional Head Unit / Regional Support staff member now shows branch 100 (region stays Regional)
-select staff_id, name, branch_text, branch_id, region
+-- check: Regional Head Unit / Regional Support / Special Shift staff now show branch 100
+select branch_text, branch_id, region, count(*) as staff
   from public.mv_staff
  where branch_text ~* '^\s*regional\s+(head\s+unit|support)\s*$'
- order by branch_text, name;
+    or branch_text ~* '^\s*(901\s*[-·:]?\s*)?special\s+shift\s*$'
+ group by 1, 2, 3
+ order by 1;

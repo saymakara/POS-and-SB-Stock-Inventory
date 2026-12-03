@@ -413,6 +413,7 @@ function cleanBranchName(name: string, _stripSuffix = false): string {
     .replace(/^Code\s+\d+\s*[·-]\s*|^\d{3}\s*[-·]\s*/i, '')
     .trim();
   if (!base || base.toLowerCase() === 'unassigned') return 'Unassigned';
+  if (/^head\s*office(\s+branch)?$/i.test(base)) return 'Head Office'; // (3 Dec 2026) Head Office is not a branch
   if (/^Branch\s+\d+/i.test(base) || /\bbranch$/i.test(base)) {
     return base;
   }
@@ -1527,7 +1528,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   const branchNameMap = useMemo(() => {
     const m = new Map<string, string>();
-    m.set('100', 'Head Office Branch');
+    m.set('100', 'Head Office');
     branches.forEach((b) => m.set(String(b.id), cleanBranchName(b.name)));
     return m;
   }, [branches]);
@@ -2914,6 +2915,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     () => buildSubCategoryItemsByRegion(totals.raw, totals.rawReg, ruleMap, regionalRuleMap),
     [totals.raw, totals.rawReg, ruleMap, regionalRuleMap]
   );
+  // (3 Dec 2026) KHQR Print & Laminate shows as many tasks as KHQR New Installation (each new QR is printed and laminated);
+  // still not added to the task totals, so the installations are not counted twice
+  const printLamTasks = useMemo(
+    () => subCategoryBreakdown.find((sc) => sc.code === 'KHQR_INSTALL')?.count || 0,
+    [subCategoryBreakdown]
+  );
+  const taskVol = useCallback(
+    (sc: { code: string; count: number }): number => (sc.code === 'KHQR_PRINT_LAMINATE' ? printLamTasks : subCatTaskVolume(sc)),
+    [printLamTasks]
+  );
 
   const activeSubCategoryCount = useMemo(() => {
     const list = categoryFilter === 'ALL'
@@ -2949,11 +2960,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }
     if (subCatRankBy === 'tasks') {
       return [...list].sort(
-        (a, b) => subCatTaskVolume(b) - subCatTaskVolume(a) || b.points - a.points || b.count - a.count
+        (a, b) => taskVol(b) - taskVol(a) || b.points - a.points || b.count - a.count
       );
     }
     return list;
-  }, [showSubCategories, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy]);
+  }, [showSubCategories, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy, taskVol]);
 
   const displayedSubCategoryPoints = useMemo(() => {
     return displayedSubCategories.reduce((acc, sc) => acc + sc.points, 0);
@@ -3484,14 +3495,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       r.staffName,
       r.staffId,
       r.position || '—',
-      r.isManagement ? 'Management (Exempt)' : 'Field Officer',
+      r.isManagement ? 'Management' : 'Field Officer',
       cleanBranchName(r.branchName),
       r.branchId,
       ...r.days.map((d) => d.count),
       r.monthTotalTasks,
       r.dailyAvg,
-      r.isManagement ? 'Exempt' : r.target,
-      r.isManagement ? 'Exempt' : `${r.targetPct}%`,
+      r.isManagement ? '—' : r.target,
+      r.isManagement ? '—' : `${r.targetPct}%`,
       r.rating,
     ]);
 
@@ -4276,12 +4287,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ]
         : [
             i + 1, r.name, r.id, r.subLabel || 'MS Officer',
-            r.isManagement ? 'Management (Exempt)' : 'Field Officer',
+            r.isManagement ? 'Management' : 'Field Officer',
             cleanBranchName(r.branchName), r.branchId,
             ...r.cells.map((c) => c.val),
             r.total, r.avgPerMonth,
-            r.isManagement ? 'Exempt' : r.targetPerMonth,
-            r.isManagement ? 'Exempt' : `${r.targetPct}%`,
+            r.isManagement ? '—' : r.targetPerMonth,
+            r.isManagement ? '—' : `${r.targetPct}%`,
             r.rating,
           ]
     );
@@ -4512,12 +4523,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       statusFilteredStaff.map((s, i) => {
         const tm = activeTaskMeta ? getTaskMetric(s, activeTaskMeta.code, rmFor(s.isRegional)) : null;
         return [
-          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management (Exempt)' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
+          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
           s.isRegional ? 'Regional' : 'Phnom Penh', s.gradeName || '',
           ...(tm ? [tm.count, tm.points] : []),
           s.posInstall, s.posReplace, s.posBattery, Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0, s.posPoints,
           s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint, s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
-          s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? 'Exempt' : `${s.targetPct}%`, s.rating,
+          s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? '—' : `${s.targetPct}%`, s.rating,
         ];
       })
     );
@@ -5933,7 +5944,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       (() => {
                         const isTaskRank = subCatRankBy === 'tasks';
                         const metricValOf = (item: typeof displayedSubCategories[number]) =>
-                          isTaskRank ? subCatTaskVolume(item) : item.points;
+                          isTaskRank ? taskVol(item) : item.points;
                         const maxMetricVal = displayedSubCategories.reduce(
                           (m, item) => Math.max(m, metricValOf(item)),
                           0
@@ -6042,7 +6053,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     const pctDisplay = formatSubCatSharePct(pct);
                                     const barPct = maxMetricVal > 0 ? (metricVal / maxMetricVal) * 100 : 0;
                                     const catStyle = CAT_COLORS[sc.category];
-                                    const isBonusOnly = isTaskRank && isPointsOnlyBonusRule(sc.code);
+                                    const isBonusOnly = isTaskRank && isPointsOnlyBonusRule(sc.code) && sc.code !== 'KHQR_PRINT_LAMINATE';
                                     const isZero = metricVal === 0;
                                     const isTop = i === 0 && !isZero;
                                     const isHovered = hoveredSubCatCode === sc.code;
@@ -6204,8 +6215,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               {displayedSubCategories.map((sc, i) => {
                                 const pct = totals.totalPoints > 0 ? (sc.points / totals.totalPoints) * 100 : 0;
                                 const pctDisplay = formatSubCatSharePct(pct);
-                                const isPointsOnlyRule = isPointsOnlyBonusRule(sc.code);
-                                const taskCount = isPointsOnlyRule ? null : sc.count;
+                                const isPointsOnlyRule = isPointsOnlyBonusRule(sc.code) && sc.code !== 'KHQR_PRINT_LAMINATE';
+                                const taskCount = sc.code === 'KHQR_PRINT_LAMINATE' ? printLamTasks : isPointsOnlyRule ? null : sc.count;
                                 const taskPct =
                                   taskCount !== null && totals.totalTasks > 0
                                     ? (taskCount / totals.totalTasks) * 100
@@ -6368,7 +6379,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             </AnimatePresence>
           </div>
         </section>
-  ), [activeSubCategoryCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
+  ), [printLamTasks, taskVol, activeSubCategoryCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const top10Section = useMemo(() => (
@@ -7070,7 +7081,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       <option value="Near/Below Target">Near/Below Target ({matrixStatusCounts['Near/Below Target']})</option>
                       <option value="Needs Improvement">Needs Improvement ({matrixStatusCounts['Needs Improvement']})</option>
                       {tableMode === 'staff' && (
-                        <option value="Management (Exempt)">Management (Exempt) ({matrixStatusCounts['Management (Exempt)']})</option>
+                        <option value="Management (Exempt)">Management ({matrixStatusCounts['Management (Exempt)']})</option>
                       )}
                     </InstantSelect>
                     {statusFilter !== 'ALL' && (
@@ -7414,14 +7425,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                   </td>
                                   <td
                                     className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-900"
-                                    title={row.isManagement ? 'Exempt from field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
+                                    title={row.isManagement ? 'Management: no individual field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
                                   >
-                                    {row.isManagement ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
-                                        <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-                                        <span>Exempt</span>
-                                      </span>
-                                    ) : (
+                                    {row.isManagement ? <span className="text-slate-400">—</span> : (
                                       `${row.targetPct}%`
                                     )}
                                   </td>
@@ -8151,12 +8157,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             {row.isManagement ? '—' : fmtInt(row.target)}
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-900">
-                            {row.isManagement ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
-                                <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-                                <span>Exempt</span>
-                              </span>
-                            ) : (
+                            {row.isManagement ? <span className="text-slate-400">—</span> : (
                               <span title={`Pacing target so far: ${row.pacingTarget} tasks (${row.pacingPct}% pacing for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`}>
                                 {row.targetPct}%
                               </span>
@@ -8964,13 +8965,10 @@ const TargetBar: React.FC<{
   if (isManagement) {
     const mgtTooltip =
       title ||
-      `Management level staff are exempt from individual field KPIs (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
+      `Management: no individual field KPI target (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
     return (
       <div className="flex items-center justify-end min-w-0" title={mgtTooltip}>
-        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90 whitespace-nowrap inline-flex items-center gap-1">
-          <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-          <span>Exempt</span>
-        </span>
+        <span className="text-[12px] text-slate-400">—</span>
       </div>
     );
   }
@@ -8994,10 +8992,10 @@ const RatingBadge: React.FC<{ rating: KpiRating; pacingPct?: number; title?: str
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200/90"
-        title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — exempt from frontline field KPIs"}
+        title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — no frontline field KPI target"}
       >
         <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" aria-hidden />
-        <span>Management (Exempt)</span>
+        <span>Management</span>
       </span>
     );
   }

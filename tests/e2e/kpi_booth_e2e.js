@@ -23,8 +23,8 @@ const staff = [
   st('20014', 'STAFF Number14', 0, 0, { MV_STANDBY_VIP_HALF_DAY: 1 }, 0, 0),
 ];
 const summary = () => ({
-  rules, targets: {}, staff, daily: [{ period: today, khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1 }, adj_pts: -120, adj_booth: -120 }],
-  weekly: [], quarterly: [], monthly: [{ period: today.slice(0, 7), khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1 }, adj_pts: -120, adj_booth: -120 }],
+  rules, targets: {}, staff, daily: [{ period: today, khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1, KHQR_PRINT_LAMINATE: 10 }, adj_pts: -120, adj_booth: -120 }],
+  weekly: [], quarterly: [], monthly: [{ period: today.slice(0, 7), khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1, KHQR_PRINT_LAMINATE: 10 }, adj_pts: -120, adj_booth: -120 }],
   monthly_staff: staff.map((s) => Object.assign({ month: today.slice(0, 7) }, s)),
   daily_staff: staff.map((s) => ({ day: today, staff_id: s.staff_id, staff_name: s.staff_name, branch_id: '101', branch_name: 'Branch 101', total_tasks: s.khqr_install + s.khqr_replace + 1, khqr_tasks: s.khqr_install + s.khqr_replace, mv_tasks: 1, booth_tasks: s.extra.MV_BOOTH_EVENT_FULL_DAY ? 1 : 0, total_pts: s.extra.MV_BOOTH_EVENT_FULL_DAY ? 30 : 15 })),
   daily_branch: [{ day: today, branch_id: '101', total_tasks: 105, khqr_tasks: 100, mv_tasks: 5, booth_tasks: 4, active_staff: 5, total_pts: 135 }],
@@ -36,6 +36,7 @@ const route = async (r) => {
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_summary_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_summary') return send(summary());
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice') { const s = summary(); return send({ rules: s.rules, targets: s.targets, staff: s.staff }); }
   if (u.pathname === '/rest/v1/kpi_point_rules') return send(rules);
+  if (u.pathname === '/rest/v1/rpc/kpi_management_list') return send([{ staff_id: '20014', staff_name: 'STAFF Number14', level: 'MANAGEMENT' }]);
   return S.api(r);
 };
 (async () => {
@@ -53,6 +54,14 @@ const route = async (r) => {
   await sleep(2500);
   const main = await p.textContent('main');
   ok(/Booth Event/.test(main), 'the page shows a Booth Event category');
+  // (3 Dec 2026) KHQR Print & Laminate counts one task per KHQR installation (24 installations -> 24 tasks); no word "Exempt"; "Head Office" without "Branch"
+  { const b = p.locator('main button', { hasText: 'Task Count' }).first(); if (await b.count()) { await b.click(); await sleep(900); } }
+  await p.locator('main button', { hasText: /Show \d+ sub-category tasks/ }).first().click().catch(() => {}); await sleep(900);
+  const plRow = await p.locator('[aria-label="Sorted sub-category tasks bar graph"] [role=listitem][aria-label*="KHQR Print & Laminate"]').first().evaluate((e) => e.getAttribute('aria-label') + ' | ' + e.innerText).catch(() => '');
+  { const b = p.locator('main button', { hasText: 'By Points' }).first(); if (await b.count()) { await b.click(); await sleep(900); } }
+  ok(/\b24 tasks\b/.test(plRow) && !/\b0 tasks|bonus/i.test(plRow), 'KHQR Print & Laminate: 24 tasks (the number of KHQR installations)', plRow);
+  ok(!/Exempt/.test(main), 'no word "Exempt" on the page (Management staff shown as Management)');
+  ok(!/Head Office Branch/.test(main), 'Head Office shown without the word "Branch"');
   const card = p.locator('main button', { hasText: 'Booth Event' }).filter({ hasText: 'full day' }).first();
   ok(await card.count() > 0 && /4 full day/.test(await card.innerText()), 'Booth Event card: 4 full days', await card.count() ? await card.innerText() : null);
   ok(await p.locator('main button', { hasText: /^Booth Event$/ }).count() >= 1 || /Booth Event/.test(main), 'Booth Event column header');
