@@ -413,6 +413,7 @@ function cleanBranchName(name: string, _stripSuffix = false): string {
     .replace(/^Code\s+\d+\s*[·-]\s*|^\d{3}\s*[-·]\s*/i, '')
     .trim();
   if (!base || base.toLowerCase() === 'unassigned') return 'Unassigned';
+  if (/^head\s*office(\s+branch)?$/i.test(base)) return 'Head Office'; // (3 Dec 2026) Head Office is not a branch
   if (/^Branch\s+\d+/i.test(base) || /\bbranch$/i.test(base)) {
     return base;
   }
@@ -1159,11 +1160,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [customTo, setCustomTo] = useState<string>(() => todayPP());
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const periodMenuRef = useRef<HTMLDivElement | null>(null);
+  // (3 Dec 2026) the same menu also opens from the floating switch at the bottom right
+  const [periodMenuAt, setPeriodMenuAt] = useState<'hero' | 'float'>('hero');
+  const floatPeriodRef = useRef<HTMLDivElement | null>(null);
+  const togglePeriodMenu = (where: 'hero' | 'float') => {
+    if (periodMenuOpen && periodMenuAt === where) { setPeriodMenuOpen(false); return; }
+    setPeriodMenuAt(where);
+    setPeriodMenuOpen(true);
+  };
 
   useEffect(() => {
     if (!periodMenuOpen) return;
     const onMouseDown = (e: MouseEvent) => {
-      if (periodMenuRef.current && !periodMenuRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (!periodMenuRef.current?.contains(t) && !floatPeriodRef.current?.contains(t)) {
         setPeriodMenuOpen(false);
       }
     };
@@ -1285,6 +1295,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!showFloatingMetricToggle && periodMenuAt === 'float') setPeriodMenuOpen(false);
+  }, [showFloatingMetricToggle, periodMenuAt]);
 
   // Management KPI Exemption reactive synchronization
   const [exemptVersion, setExemptVersion] = useState(0);
@@ -1514,7 +1528,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   const branchNameMap = useMemo(() => {
     const m = new Map<string, string>();
-    m.set('100', 'Head Office Branch');
+    m.set('100', 'Head Office');
     branches.forEach((b) => m.set(String(b.id), cleanBranchName(b.name)));
     return m;
   }, [branches]);
@@ -2901,6 +2915,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     () => buildSubCategoryItemsByRegion(totals.raw, totals.rawReg, ruleMap, regionalRuleMap),
     [totals.raw, totals.rawReg, ruleMap, regionalRuleMap]
   );
+  // (3 Dec 2026) KHQR Print & Laminate shows as many tasks as KHQR New Installation (each new QR is printed and laminated);
+  // still not added to the task totals, so the installations are not counted twice
+  const printLamTasks = useMemo(
+    () => subCategoryBreakdown.find((sc) => sc.code === 'KHQR_INSTALL')?.count || 0,
+    [subCategoryBreakdown]
+  );
+  const taskVol = useCallback(
+    (sc: { code: string; count: number }): number => (sc.code === 'KHQR_PRINT_LAMINATE' ? printLamTasks : subCatTaskVolume(sc)),
+    [printLamTasks]
+  );
 
   const activeSubCategoryCount = useMemo(() => {
     const list = categoryFilter === 'ALL'
@@ -2936,11 +2960,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     }
     if (subCatRankBy === 'tasks') {
       return [...list].sort(
-        (a, b) => subCatTaskVolume(b) - subCatTaskVolume(a) || b.points - a.points || b.count - a.count
+        (a, b) => taskVol(b) - taskVol(a) || b.points - a.points || b.count - a.count
       );
     }
     return list;
-  }, [showSubCategories, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy]);
+  }, [showSubCategories, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy, taskVol]);
 
   const displayedSubCategoryPoints = useMemo(() => {
     return displayedSubCategories.reduce((acc, sc) => acc + sc.points, 0);
@@ -3471,14 +3495,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       r.staffName,
       r.staffId,
       r.position || '—',
-      r.isManagement ? 'Management (Exempt)' : 'Field Officer',
+      r.isManagement ? 'Management' : 'Field Officer',
       cleanBranchName(r.branchName),
       r.branchId,
       ...r.days.map((d) => d.count),
       r.monthTotalTasks,
       r.dailyAvg,
-      r.isManagement ? 'Exempt' : r.target,
-      r.isManagement ? 'Exempt' : `${r.targetPct}%`,
+      r.isManagement ? '—' : r.target,
+      r.isManagement ? '—' : `${r.targetPct}%`,
       r.rating,
     ]);
 
@@ -4263,12 +4287,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ]
         : [
             i + 1, r.name, r.id, r.subLabel || 'MS Officer',
-            r.isManagement ? 'Management (Exempt)' : 'Field Officer',
+            r.isManagement ? 'Management' : 'Field Officer',
             cleanBranchName(r.branchName), r.branchId,
             ...r.cells.map((c) => c.val),
             r.total, r.avgPerMonth,
-            r.isManagement ? 'Exempt' : r.targetPerMonth,
-            r.isManagement ? 'Exempt' : `${r.targetPct}%`,
+            r.isManagement ? '—' : r.targetPerMonth,
+            r.isManagement ? '—' : `${r.targetPct}%`,
             r.rating,
           ]
     );
@@ -4499,12 +4523,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       statusFilteredStaff.map((s, i) => {
         const tm = activeTaskMeta ? getTaskMetric(s, activeTaskMeta.code, rmFor(s.isRegional)) : null;
         return [
-          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management (Exempt)' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
+          i + 1, s.staffName, s.staffId, s.position || (s.isManagement ? 'Management' : 'MS Officer'), s.isManagement ? 'Management' : 'Field Officer', cleanBranchName(s.branchName), s.branchId,
           s.isRegional ? 'Regional' : 'Phnom Penh', s.gradeName || '',
           ...(tm ? [tm.count, tm.points] : []),
           s.posInstall, s.posReplace, s.posBattery, Number(s.extra?.['POS_MAINT']) || Number(s.posMaint) || 0, s.posPoints,
           s.sbInstall, s.sbReplace, Number(s.extra?.['SB_MAINTENANCE']) || 0, s.sbMaint, s.sbReturn, s.sbPoints, s.khqrInstall, s.khqrReplace, s.khqrMaterials, s.khqrPoints,
-          s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? 'Exempt' : `${s.targetPct}%`, s.rating,
+          s.ccPrimary, s.ccSupp, s.ccPoints, s.mvTasks, s.mvPoints, s.boothTasks, s.boothPoints, s.totalTasks, s.totalPoints, s.isManagement ? '—' : `${s.targetPct}%`, s.rating,
         ];
       })
     );
@@ -4637,70 +4661,31 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [reversedTimeSeries, granularity]);
 
-  // (3 Dec 2026, speed) drawn again only when what it shows changes
-  const statsSection = useMemo(() => (
-    <section
-        className={`relative ${periodMenuOpen ? 'z-30' : 'overflow-hidden'} rounded-3xl p-6 sm:p-8 border shadow-sm bg-slate-100 border-slate-200/90 text-slate-900`}
-        aria-label="KPI Performance statistics"
-      >
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="max-w-3xl">
-            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
-              <BarChart3 className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
-              <span>
-                KPI Performance{' '}
-                <span className="text-slate-500 font-semibold text-xl sm:text-2xl lg:text-[26px]">
-                  · Branch &amp; Staff Analytics
-                </span>
-              </span>
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <InstantPillTabs
-              value={regionView}
-              onChange={handleRegionViewChange}
-              items={regionTabItems}
-              ariaLabel="KPI region"
-              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
-              layoutId="kpi-region-pill"
-              transition={SPRING}
-            />
-            <InstantPillTabs
-              trackRef={heroMetricToggleRef}
-              value={metricMode}
-              onChange={handleMetricModeChange}
-              items={metricModeItems}
-              ariaLabel="KPI metric mode"
-              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
-              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
-              layoutId="kpi-metric-mode-pill"
-              transition={SPRING}
-            />
-            <div ref={periodMenuRef} className="relative">
+  // (3 Dec 2026) the period button + its date menu: in the page header and in the floating switch (menu opens upward there)
+  const renderPeriodControl = (where: 'hero' | 'float') => (
+            <div ref={where === 'float' ? floatPeriodRef : periodMenuRef} className="relative" data-kpi-period={where}>
               {period === 'CUSTOM' ? (
-                <div className="inline-flex items-center p-0.5 rounded-xl border bg-[#eaf4f2] border-[#c3e0da] text-[#1d5c55] shadow-2xs gap-0.5">
+                <div className={`inline-flex items-center p-0.5 ${where === 'float' ? 'rounded-full' : 'rounded-xl'} border bg-white border-slate-200/90 text-slate-800 shadow-2xs gap-0.5`}>
                   <button
                     type="button"
                     onClick={() => stepCustomPeriod(-1)}
                     aria-label={isSingleCustomDate ? 'Previous day' : 'Previous date range'}
                     title={isSingleCustomDate ? 'Previous day' : 'Previous date range'}
-                    className="btn-press p-1.5 rounded-lg text-[#1d5c55] hover:bg-white/80 cursor-pointer transition-colors"
+                    className="btn-press p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" aria-hidden />
                   </button>
                   <button
                     type="button"
                     aria-label="Period and custom date filter"
-                    aria-expanded={periodMenuOpen}
+                    aria-expanded={periodMenuOpen && periodMenuAt === where}
                     aria-haspopup="dialog"
-                    onClick={() => setPeriodMenuOpen((o) => !o)}
-                    className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-[#1d5c55] hover:bg-white/80 cursor-pointer transition-colors"
+                    onClick={() => togglePeriodMenu(where)}
+                    className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors"
                   >
                     <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden />
                     <span className="whitespace-nowrap">{activePeriodLabel}</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen ? 'rotate-180' : ''}`} aria-hidden />
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen && periodMenuAt === where ? 'rotate-180' : ''}`} aria-hidden />
                   </button>
                   <button
                     type="button"
@@ -4708,7 +4693,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     disabled={!canStepCustomForward}
                     aria-label={isSingleCustomDate ? 'Next day' : 'Next date range'}
                     title={isSingleCustomDate ? 'Next day' : 'Next date range'}
-                    className="btn-press p-1.5 rounded-lg text-[#1d5c55] hover:bg-white/80 disabled:opacity-35 disabled:pointer-events-none cursor-pointer transition-colors"
+                    className="btn-press p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none cursor-pointer transition-colors"
                   >
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden />
                   </button>
@@ -4717,26 +4702,22 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 <button
                   type="button"
                   aria-label="Period and custom date filter"
-                  aria-expanded={periodMenuOpen}
+                  aria-expanded={periodMenuOpen && periodMenuAt === where}
                   aria-haspopup="dialog"
-                  onClick={() => setPeriodMenuOpen((o) => !o)}
-                  className={`btn-press inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm border shadow-2xs cursor-pointer transition-colors ${
-                    period !== 'ALL'
-                      ? 'bg-[#eaf4f2] hover:bg-[#e1efec] text-[#1d5c55] border-[#c3e0da] font-semibold'
-                      : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90 font-normal'
-                  }`}
+                  onClick={() => togglePeriodMenu(where)}
+                  className={`btn-press inline-flex items-center gap-2 ${where === 'float' ? 'px-3 py-1.5 rounded-full' : 'px-3.5 py-2 rounded-xl'} text-xs sm:text-sm border shadow-2xs cursor-pointer transition-colors bg-white hover:bg-slate-50 text-slate-800 border-slate-200/90 font-medium`}
                 >
-                  <Calendar className={`w-3.5 h-3.5 shrink-0 ${period !== 'ALL' ? 'text-[#1d5c55]' : 'text-slate-500'}`} aria-hidden />
+                  <Calendar className="w-3.5 h-3.5 shrink-0 text-slate-500" aria-hidden />
                   <span className="whitespace-nowrap">{activePeriodLabel}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen ? 'rotate-180' : ''}`} aria-hidden />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${periodMenuOpen && periodMenuAt === where ? 'rotate-180' : ''}`} aria-hidden />
                 </button>
               )}
 
-              {periodMenuOpen && (
+              {periodMenuOpen && periodMenuAt === where && (
                 <div
                   role="dialog"
                   aria-label="Filter KPI view by date or period"
-                  className="absolute right-0 mt-2 w-[330px] sm:w-[376px] rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] p-3.5 space-y-3 z-50"
+                  className={`absolute right-0 ${where === 'float' ? 'bottom-full mb-2 max-h-[calc(100vh-7rem)] overflow-y-auto' : 'mt-2'} w-[330px] sm:w-[376px] rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] p-3.5 space-y-3 z-50`}
                 >
                   {/* 1. Specific Single Date */}
                   <div>
@@ -4881,6 +4862,50 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 </div>
               )}
             </div>
+  );
+
+  // (3 Dec 2026, speed) drawn again only when what it shows changes
+  const statsSection = useMemo(() => (
+    <section
+        className={`relative ${periodMenuOpen ? 'z-30' : 'overflow-hidden'} rounded-3xl p-6 sm:p-8 border shadow-sm bg-slate-100 border-slate-200/90 text-slate-900`}
+        aria-label="KPI Performance statistics"
+      >
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="max-w-3xl">
+            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
+              <BarChart3 className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
+              <span>
+                KPI Performance{' '}
+                <span className="text-slate-500 font-semibold text-xl sm:text-2xl lg:text-[26px]">
+                  · Branch &amp; Staff Analytics
+                </span>
+              </span>
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <InstantPillTabs
+              value={regionView}
+              onChange={handleRegionViewChange}
+              items={regionTabItems}
+              ariaLabel="KPI region"
+              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              layoutId="kpi-region-pill"
+              transition={SPRING}
+            />
+            <InstantPillTabs
+              trackRef={heroMetricToggleRef}
+              value={metricMode}
+              onChange={handleMetricModeChange}
+              items={metricModeItems}
+              ariaLabel="KPI metric mode"
+              trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+              btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+              layoutId="kpi-metric-mode-pill"
+              transition={SPRING}
+            />
+            {renderPeriodControl('hero')}
             <button
               type="button"
               onClick={forceReload}
@@ -5020,7 +5045,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           )}
         </div>
       </section>
-  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, period, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
+    // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
@@ -5917,7 +5944,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       (() => {
                         const isTaskRank = subCatRankBy === 'tasks';
                         const metricValOf = (item: typeof displayedSubCategories[number]) =>
-                          isTaskRank ? subCatTaskVolume(item) : item.points;
+                          isTaskRank ? taskVol(item) : item.points;
                         const maxMetricVal = displayedSubCategories.reduce(
                           (m, item) => Math.max(m, metricValOf(item)),
                           0
@@ -6026,7 +6053,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     const pctDisplay = formatSubCatSharePct(pct);
                                     const barPct = maxMetricVal > 0 ? (metricVal / maxMetricVal) * 100 : 0;
                                     const catStyle = CAT_COLORS[sc.category];
-                                    const isBonusOnly = isTaskRank && isPointsOnlyBonusRule(sc.code);
+                                    const isBonusOnly = isTaskRank && isPointsOnlyBonusRule(sc.code) && sc.code !== 'KHQR_PRINT_LAMINATE';
                                     const isZero = metricVal === 0;
                                     const isTop = i === 0 && !isZero;
                                     const isHovered = hoveredSubCatCode === sc.code;
@@ -6188,8 +6215,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               {displayedSubCategories.map((sc, i) => {
                                 const pct = totals.totalPoints > 0 ? (sc.points / totals.totalPoints) * 100 : 0;
                                 const pctDisplay = formatSubCatSharePct(pct);
-                                const isPointsOnlyRule = isPointsOnlyBonusRule(sc.code);
-                                const taskCount = isPointsOnlyRule ? null : sc.count;
+                                const isPointsOnlyRule = isPointsOnlyBonusRule(sc.code) && sc.code !== 'KHQR_PRINT_LAMINATE';
+                                const taskCount = sc.code === 'KHQR_PRINT_LAMINATE' ? printLamTasks : isPointsOnlyRule ? null : sc.count;
                                 const taskPct =
                                   taskCount !== null && totals.totalTasks > 0
                                     ? (taskCount / totals.totalTasks) * 100
@@ -6352,7 +6379,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             </AnimatePresence>
           </div>
         </section>
-  ), [activeSubCategoryCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
+  ), [printLamTasks, taskVol, activeSubCategoryCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const top10Section = useMemo(() => (
@@ -7054,7 +7081,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       <option value="Near/Below Target">Near/Below Target ({matrixStatusCounts['Near/Below Target']})</option>
                       <option value="Needs Improvement">Needs Improvement ({matrixStatusCounts['Needs Improvement']})</option>
                       {tableMode === 'staff' && (
-                        <option value="Management (Exempt)">Management (Exempt) ({matrixStatusCounts['Management (Exempt)']})</option>
+                        <option value="Management (Exempt)">Management ({matrixStatusCounts['Management (Exempt)']})</option>
                       )}
                     </InstantSelect>
                     {statusFilter !== 'ALL' && (
@@ -7398,14 +7425,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                   </td>
                                   <td
                                     className="px-1.5 py-2 text-center tabular-nums font-normal text-slate-900"
-                                    title={row.isManagement ? 'Exempt from field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
+                                    title={row.isManagement ? 'Management: no individual field KPI target' : `Cumulative achievement: ${fmtPts(row.total)} / ${fmtPts(row.cumulativeTarget)} across ${trackedMatrixMonthCount} tracked month(s) (Pacing: ${row.pacingPct}%)`}
                                   >
-                                    {row.isManagement ? (
-                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
-                                        <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-                                        <span>Exempt</span>
-                                      </span>
-                                    ) : (
+                                    {row.isManagement ? <span className="text-slate-400">—</span> : (
                                       `${row.targetPct}%`
                                     )}
                                   </td>
@@ -8135,12 +8157,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             {row.isManagement ? '—' : fmtInt(row.target)}
                           </td>
                           <td className="px-2 py-2 text-center tabular-nums font-normal text-slate-900">
-                            {row.isManagement ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90">
-                                <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-                                <span>Exempt</span>
-                              </span>
-                            ) : (
+                            {row.isManagement ? <span className="text-slate-400">—</span> : (
                               <span title={`Pacing target so far: ${row.pacingTarget} tasks (${row.pacingPct}% pacing for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`}>
                                 {row.targetPct}%
                               </span>
@@ -8398,7 +8415,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         {tableSection}
       </div>
 
-      {/* Floating bottom-right By Points / Task Count switch shown once scrolled past top header */}
+      {/* Floating bottom-right All / Phnom Penh / Regional and By Points / Task Count switches, shown once scrolled past the top header */}
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {showFloatingMetricToggle && (
@@ -8408,8 +8425,20 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.94 }}
               transition={SPRING}
-              className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 rounded-full p-1 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5"
+              className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 rounded-[22px] sm:rounded-full p-1 bg-white/92 backdrop-blur-md border border-slate-200/90 shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 flex flex-col sm:flex-row items-end sm:items-center gap-1"
+              data-kpi-floating-switches
             >
+              {/* (3 Dec 2026) the region filter travels with the page too */}
+              <InstantPillTabs
+                value={regionView}
+                onChange={handleRegionViewChange}
+                items={regionTabItems}
+                ariaLabel="KPI region quick switch"
+                trackCls={`${CAPSULE_TRACK_CLS} shrink-0 whitespace-nowrap`}
+                btnCls="relative px-3 py-1.5 rounded-full text-xs cursor-pointer transition-colors duration-150 inline-flex items-center gap-1.5"
+                layoutId="kpi-region-pill-floating"
+                transition={SPRING}
+              />
               <InstantPillTabs
                 value={metricMode}
                 onChange={handleMetricModeChange}
@@ -8420,6 +8449,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 layoutId="kpi-metric-mode-pill-floating"
                 transition={SPRING}
               />
+              {renderPeriodControl('float')}
             </motion.div>
           )}
         </AnimatePresence>,
@@ -8935,13 +8965,10 @@ const TargetBar: React.FC<{
   if (isManagement) {
     const mgtTooltip =
       title ||
-      `Management level staff are exempt from individual field KPIs (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
+      `Management: no individual field KPI target (Completed: ${points !== undefined ? fmtPts(points) : '0'} pts)`;
     return (
       <div className="flex items-center justify-end min-w-0" title={mgtTooltip}>
-        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/90 whitespace-nowrap inline-flex items-center gap-1">
-          <ShieldCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" aria-hidden />
-          <span>Exempt</span>
-        </span>
+        <span className="text-[12px] text-slate-400">—</span>
       </div>
     );
   }
@@ -8965,10 +8992,10 @@ const RatingBadge: React.FC<{ rating: KpiRating; pacingPct?: number; title?: str
     return (
       <span
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap bg-slate-100 text-slate-600 border border-slate-200/90"
-        title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — exempt from frontline field KPIs"}
+        title={title || "Management level (Branch Manager, Supervisor, Team Lead, Head, Admin) — no frontline field KPI target"}
       >
         <ShieldCheck className="w-3 h-3 text-slate-500 shrink-0" aria-hidden />
-        <span>Management (Exempt)</span>
+        <span>Management</span>
       </span>
     );
   }

@@ -1584,6 +1584,39 @@ export async function deleteDevicesOnServer(serials: string[]): Promise<string> 
   }
 }
 
+/**
+ * (3 Dec 2026) Super Admin: delete Merchant History records (the database allows it for Super Admin only).
+ * Returns the record IDs actually removed; one "Merchant History Deleted" line per record goes to the Audit Trail.
+ */
+export async function deleteHistoricalMerchantsOnServer(
+  recs: Pick<HistoricalMerchantRecord, 'recordId' | 'mid' | 'merchantName' | 'serial' | 'branchId'>[],
+  reason: string,
+  actor: string
+): Promise<string[]> {
+  const ids = Array.from(new Set(recs.map((r) => r.recordId).filter(Boolean)));
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from('historical_merchants').delete().in('record_id', ids).select('record_id');
+  if (error) throw new Error(error.message);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gone = new Set(((data || []) as any[]).map((r) => String(r.record_id)));
+  if (!gone.size) throw new Error('Nothing was deleted. Only a Super Admin can delete Merchant History records.');
+  const why = reason.trim();
+  const rows = recs.filter((r) => gone.has(r.recordId)).map((r) => ({
+    title: 'Merchant History Deleted',
+    detail: `${r.recordId} · MID ${r.mid || '-'} · ${r.merchantName || '-'} · SN ${r.serial || '-'}${why ? ` · Reason: ${why}` : ''}`,
+    branch_id: r.branchId || null,
+    action: 'HIST_DELETE',
+    target: r.recordId,
+    actor_name: actor || null,
+    status: 'Success',
+  }));
+  if (rows.length) {
+    const { error: aErr } = await supabase.from('audit_logs').insert(rows);
+    if (aErr) console.warn('Merchant History delete: audit line not written', aErr.message);
+  }
+  return Array.from(gone);
+}
+
 /** Super Admin: delete all Merchant History records (Error-Only Logging). */
 export async function deleteAllHistoricalMerchantsOnServer(): Promise<string> {
   if (!isSupabaseConfigured) return '';

@@ -90,6 +90,37 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   ok(await p.evaluate(() => localStorage.getItem('kpi_region_view_v1')) === 'PP', 'the choice is remembered on this computer');
   await regionTabs.nth(0).click(); await sleep(800);
 
+  // ---- (3 Dec 2026) scrolled down: All / Phnom Penh / Regional float bottom-right with By Points / Task Count
+  const floatBox = p.locator('[data-kpi-floating-switches]');
+  ok(await floatBox.count() === 0, 'floating switches hidden at the top of the page');
+  await p.evaluate(() => { const els = [document.scrollingElement, ...document.querySelectorAll('main, main *')]; els.forEach((e) => { if (e && e.scrollHeight > e.clientHeight + 50) e.scrollTop = e.scrollHeight; }); });
+  await sleep(900);
+  const floatRegion = p.locator('[aria-label="KPI region quick switch"] [role=tab]');
+  ok(await floatBox.count() === 1 && await floatRegion.count() === 3 && await p.locator('[aria-label="KPI metric mode quick switch"] [role=tab]').count() === 2,
+    'scrolled down: All / Phnom Penh / Regional and By Points / Task Count float bottom-right');
+  const fb = await floatBox.boundingBox().catch(() => null);
+  ok(fb && fb.x + fb.width > 1500 && fb.y + fb.height > 900, 'floating switches sit bottom-right', fb);
+  await floatRegion.nth(2).click(); await sleep(1200);
+  ok(await floatRegion.nth(2).getAttribute('aria-selected') === 'true' && await regionTabs.nth(2).getAttribute('aria-selected') === 'true'
+    && await p.locator('main tbody tr').filter({ hasText: 'STAFF Number1' }).count() === 0, 'floating Regional: page shows Regional staff only, top switch follows');
+  await floatRegion.nth(0).click(); await sleep(1000);
+  ok(await regionTabs.nth(0).getAttribute('aria-selected') === 'true', 'floating All: back to All');
+  // the period button floats too; its menu opens upward there; the button is plain white (no green)
+  const floatPeriod = p.locator('[data-kpi-period="float"] button[aria-label="Period and custom date filter"]');
+  ok(await floatPeriod.count() === 1 && /This month/i.test(await floatPeriod.innerText()), 'floating period button ("This month")');
+  const bg = await floatPeriod.evaluate((e) => getComputedStyle(e).backgroundColor);
+  ok(bg === 'rgb(255, 255, 255)', 'period button: plain white', bg);
+  await floatPeriod.click(); await sleep(500);
+  const dlg = p.locator('[data-kpi-period="float"] [role=dialog]');
+  const db = await dlg.boundingBox().catch(() => null), pb = await floatPeriod.boundingBox();
+  ok(db && pb && db.y + db.height <= pb.y + 2 && db.y >= 0, 'floating period menu opens upward, on screen', { db, pb });
+  ok(await p.locator('[data-kpi-period="hero"] [role=dialog]').count() === 0, 'only the floating menu opens (not the header one)');
+  await dlg.getByRole('button', { name: /^Last month/i }).first().click().catch(() => {}); await sleep(1200);
+  ok(/Last month/i.test(await floatPeriod.innerText()) && /Last month/i.test(await p.locator('[data-kpi-period="hero"]').innerText()), 'floating menu: Last month chosen, header follows');
+  ok(await dlg.count() === 0, 'menu closes after choosing');
+  await floatPeriod.click(); await sleep(300); await dlg.getByRole('button', { name: /^This month/i }).first().click().catch(() => {}); await sleep(1000);
+  await p.evaluate(() => { const els = [document.scrollingElement, ...document.querySelectorAll('main, main *')]; els.forEach((e) => { if (e) e.scrollTop = 0; }); }); await sleep(600);
+
   // ---- Settings -> KPI: Regional points and targets
   await p.locator('aside, nav').getByText('Settings', { exact: true }).first().click(); await sleep(1500);
   await p.getByText('KPI Points & Rules').first().click().catch(() => {}); await sleep(1500);
@@ -124,7 +155,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   ok(/Phnom Penh\s*1/.test(await tabs.nth(1).innerText()) && /Regional\s*3/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 1, Regional 3');
   await tabs.nth(2).click(); await sleep(400);
   ok(await sec.locator('[data-mv-staff-row]').count() === 3, 'Regional tab: 3 staff');
-  const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(2).innerText().catch(() => '');
+  const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(3).innerText().catch(() => '');
   ok((idleBranch.match(/201/g) || []).length === 1 && /Siem Reap Branch/.test(idleBranch), 'Regional branch: the code once and the portal branch name', idleBranch);
   ok(/Zone-Lead/.test(await sec.locator('[data-mv-staff-row="30002"]').innerText()), 'Access shown (Zone-Lead)');
   await sec.locator('[data-mv-staff-sync]').click(); await sleep(800);

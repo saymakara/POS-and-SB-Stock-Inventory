@@ -34,7 +34,11 @@ import {
   X,
   Phone,
   MapPin,
+  Trash2,
+  Loader2,
+  AlertTriangle,
 } from 'lucide-react';
+import { NoCell, SelectBox, SelectionBar } from './DeleteRecordsDialog';
 import { csvFile } from '../utils/csv';
 import { hasKhmer, isValidMid, serviceLength, statusText } from '../utils/display';
 import { CopyableRecordId } from './CopyableRecordId';
@@ -60,6 +64,8 @@ interface MerchantHistoryTabProps {
   ) => void;
   onSelectDevice?: (sn: string) => void;
   onToast?: (msg: string) => void;
+  /** (3 Dec 2026) Super Admin: delete records permanently; resolves true when done */
+  onDeleteRecords?: (recs: HistoricalMerchantRecord[], reason: string) => Promise<boolean>;
 }
 
 
@@ -83,6 +89,7 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
   theme = 'light',
   onSelectDevice,
   onToast,
+  onDeleteRecords,
 }) => {
   const isLight = theme === 'light';
   const showFullContact = canSeeFullContact(role);
@@ -186,6 +193,30 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
   // Paging: back to page 1 whenever the filters, search or sort change.
   const pg = usePager(filteredRecords.length, [deferredQuery, branchFilter, typeFilter, reasonFilter, histSort]);
   const pagedRecords = useMemo(() => filteredRecords.slice(pg.start, pg.drawEnd), [filteredRecords, pg.start, pg.drawEnd]);
+
+  // (3 Dec 2026) Super Admin: tick records (kept across pages) and delete them permanently
+  const canDelete = role === 'SUPER_ADMIN' && !!onDeleteRecords;
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [toDelete, setToDelete] = useState<HistoricalMerchantRecord[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const pageAllPicked = pagedRecords.length > 0 && pagedRecords.every((r) => picked.has(r.recordId));
+  const togglePagePick = () => setPicked((p) => {
+    const n = new Set(p);
+    pagedRecords.forEach((r) => { if (pageAllPicked) n.delete(r.recordId); else n.add(r.recordId); });
+    return n;
+  });
+  const confirmDelete = async (reason: string) => {
+    if (!toDelete || !onDeleteRecords) return;
+    setDeleting(true);
+    const ok = await onDeleteRecords(toDelete, reason).catch(() => false);
+    setDeleting(false);
+    if (!ok) return;
+    const gone = new Set(toDelete.map((r) => r.recordId));
+    setPicked((p) => new Set([...p].filter((id) => !gone.has(id))));
+    if (selectedRecord && gone.has(selectedRecord.recordId)) setSelectedRecord(null);
+    setToDelete(null);
+  };
 
   // Analytics KPIs (lifespan averages only records that have a known service length)
   const stats = useMemo(() => {
@@ -492,12 +523,25 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
       </div>
 
       {/* Main Historical Merchants Table (22 Oct 2026: one clean style, Khmer in Battambang, figures from real dates) */}
+      {canDelete && picked.size > 0 && (
+        <div className="mb-3" data-hist-selection>
+          <SelectionBar count={picked.size} label="Merchant History records" onClear={() => setPicked(new Set())}
+            onDelete={() => setToDelete(records.filter((r) => picked.has(r.recordId)))} />
+        </div>
+      )}
       <div className={`border rounded-xl overflow-hidden ${isLight ? 'bg-white border-slate-200/80' : 'bg-[#1e293b] border-slate-700/80'}`}>
         <div className="overflow-x-auto overflow-y-hidden">
           <table className="data-table min-w-[900px]">
             <thead className="glass-table-thead">
               <tr>
-                <th className="col-no">No.</th>
+                <th className="col-no">
+                  {canDelete ? (
+                    <NoCell header onBoxClick={togglePagePick}
+                      box={pagedRecords.length > 0 && <SelectBox light checked={pageAllPicked} onChange={togglePagePick} label={pageAllPicked ? 'Unselect this page' : 'Select this page'} />}>
+                      No.
+                    </NoCell>
+                  ) : 'No.'}
+                </th>
                 <SortTh k="returned" sort={histSort} onSort={histToggle}>Returned Date</SortTh>
                 <SortTh k="merchant" sort={histSort} onSort={histToggle}>Merchant Name</SortTh>
                 <SortTh k="mid" sort={histSort} onSort={histToggle}>MID</SortTh>
@@ -524,7 +568,14 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                   const officer = rec.returnedByStaff || rec.handledByStaff;
                   return (
                     <tr key={rec.recordId}>
-                      <td className="col-no">{pg.start + rowIdx + 1}</td>
+                      <td className="col-no">
+                        {canDelete ? (
+                          <NoCell onBoxClick={() => togglePick(rec.recordId)}
+                            box={<SelectBox checked={picked.has(rec.recordId)} onChange={() => togglePick(rec.recordId)} label={`Select ${rec.recordId}`} />}>
+                            {pg.start + rowIdx + 1}
+                          </NoCell>
+                        ) : pg.start + rowIdx + 1}
+                      </td>
                       <td className="whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100/80 text-slate-600 border border-slate-200/90 dark:bg-white/10 dark:text-slate-300 dark:border-white/10 font-mono text-[11px] font-normal">
                           <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
@@ -794,7 +845,17 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
               </div>
 
               {/* Footer Close */}
-              <div className={`${SIM_FOOTER_CLS} justify-end`}>
+              <div className={`${SIM_FOOTER_CLS} ${canDelete ? 'justify-between' : 'justify-end'}`}>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setToDelete([selectedRecord])}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    data-hist-delete
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden /> Delete record
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedRecord(null)}
@@ -806,9 +867,77 @@ export const MerchantHistoryTab: React.FC<MerchantHistoryTabProps> = ({
                 </RightDrawerFrame>
               )}
             </AnimatePresence>
+            {toDelete && (
+              <HistoryDeleteDialog recs={toDelete} busy={deleting} onCancel={() => { if (!deleting) setToDelete(null); }} onConfirm={confirmDelete} />
+            )}
           </>,
           document.body
         )}
+    </div>
+  );
+};
+
+/** (3 Dec 2026) Super Admin: confirm deleting Merchant History records (type DELETE; optional reason for the Audit Trail). */
+const HistoryDeleteDialog: React.FC<{
+  recs: HistoricalMerchantRecord[];
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (reason: string) => void;
+}> = ({ recs, busy, onCancel, onConfirm }) => {
+  const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
+  const ready = typed.trim().toUpperCase() === 'DELETE' && recs.length > 0 && !busy;
+  const n = recs.length;
+  return (
+    <div className="fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+      role="dialog" aria-modal="true" aria-labelledby="hist-del-title" data-hist-delete-dialog>
+      <div className="modal-glide w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200">
+        <div className="flex items-start gap-3 px-5 pt-5">
+          <span className="shrink-0 w-10 h-10 rounded-full bg-rose-50 border border-rose-100 flex items-center justify-center">
+            <Trash2 className="w-5 h-5 text-rose-600" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="hist-del-title" className="text-base font-bold text-slate-900">
+              Delete {n.toLocaleString()} Merchant History record{n === 1 ? '' : 's'} permanently?
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">They are removed from the portal and the database. This cannot be undone.</p>
+          </div>
+          <button type="button" onClick={onCancel} disabled={busy} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="Close"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="px-5 pt-4 space-y-3 text-sm">
+          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700 space-y-0.5 max-h-32 overflow-y-auto">
+            {recs.slice(0, 6).map((r) => (
+              <div key={r.recordId} className="truncate"><span className="font-mono">{r.recordId}</span> · {r.merchantName || '-'} · MID {r.mid || '-'}</div>
+            ))}
+            {n > 6 && <div className="text-slate-500">… and {(n - 6).toLocaleString()} more</div>}
+          </div>
+          <p className="flex gap-2 text-[13px] text-slate-600">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden />
+            Only the history record is removed. The devices and their stock are not changed.
+          </p>
+          <label className="block">
+            <span className="block text-xs text-slate-600 mb-1">Reason (optional, kept in the Audit Trail)</span>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} disabled={busy}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-slate-400" placeholder="e.g. Test entry / duplicate" />
+          </label>
+          <label className="block">
+            <span className="block text-xs text-slate-600 mb-1">Type <b className="font-mono text-rose-700">DELETE</b> to confirm</span>
+            <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} aria-label="Type DELETE to confirm"
+              onKeyDown={(e) => { if (e.key === 'Enter' && ready) onConfirm(reason.trim()); }}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono uppercase outline-none focus:border-rose-400" autoComplete="off" />
+          </label>
+        </div>
+        <div className="flex justify-end gap-2 px-5 py-4 mt-1">
+          <button type="button" onClick={onCancel} disabled={busy}
+            className="px-4 py-2 rounded-xl text-sm border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer disabled:opacity-60">Cancel</button>
+          <button type="button" onClick={() => onConfirm(reason.trim())} disabled={!ready}
+            className="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Delete permanently
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

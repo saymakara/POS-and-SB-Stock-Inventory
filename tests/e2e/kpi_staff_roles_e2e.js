@@ -115,7 +115,7 @@ async function api(route) {
   ok(await mv.locator('thead').getByText('KPI Role', { exact: true }).count() === 1, 'Merchant Visit Staff has the KPI Role column');
   await search.fill('20011'); await sleep(500);
   ok(/Team lead · 2 br\./.test(await rowOf('20011').innerText()), 'badge: Team lead · 2 branches', await rowOf('20011').innerText());
-  ok(/@tg_eleven/.test(await rowOf('20011').locator('td').nth(1).innerText()), 'Telegram handle beside the name', await rowOf('20011').innerText());
+  ok(/@tg_eleven/.test(await rowOf('20011').locator('td').nth(2).innerText()), 'Telegram handle beside the name', await rowOf('20011').innerText());
   await search.fill('20012'); await sleep(500);
   ok(/Management/.test(await rowOf('20012').locator('[data-kpi-role-cell]').innerText()), 'badge: Management in the KPI Role column');
   await search.fill(''); await sleep(500);

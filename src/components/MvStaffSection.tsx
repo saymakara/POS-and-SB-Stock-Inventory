@@ -334,9 +334,10 @@ export const MvStaffSection: React.FC<{
       )}
 
       <div className="overflow-x-auto">
-        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[1020px]' : 'min-w-[900px]'} text-[12.5px]`}>
+        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[1070px]' : 'min-w-[950px]'} text-[12.5px]`}>
           <thead>
             <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
+              <th className="px-3 py-2.5 w-12 text-center">No.</th>
               <SortTh k="id" sort={sort} onSort={toggle} className="px-3 py-2.5">Staff ID</SortTh>
               <SortTh k="name" sort={sort} onSort={toggle} className="px-3 py-2.5">Name</SortTh>
               <SortTh k="branch" sort={sort} onSort={toggle} className="px-3 py-2.5">Branch</SortTh>
@@ -349,8 +350,9 @@ export const MvStaffSection: React.FC<{
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {sorted.slice(pg.start, pg.drawEnd).map((s) => (
+            {sorted.slice(pg.start, pg.drawEnd).map((s, i) => (
               <tr key={s.staffId} className={`hover:bg-slate-50/70 ${s.inSheet ? '' : 'opacity-55'}`} data-mv-staff-row={s.staffId}>
+                <td className="px-3 py-2 text-center font-figure tabular-nums text-slate-400" data-mv-staff-no>{pg.start + i + 1}</td>
                 <td className="px-3 py-2 font-figure tabular-nums text-slate-700">{s.staffId}</td>
                 <td className="px-3 py-2 text-slate-900">
                   <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -449,7 +451,7 @@ export const MvStaffSection: React.FC<{
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={gradesOn ? 9 : 8} className="px-3 py-8 text-center text-xs text-slate-500">
+                <td colSpan={gradesOn ? 10 : 9} className="px-3 py-8 text-center text-xs text-slate-500">
                   {all.length === 0 ? 'No Merchant Visit staff yet. Press "Sync from Merchant Visit".' : 'No staff match these filters.'}
                 </td>
               </tr>
