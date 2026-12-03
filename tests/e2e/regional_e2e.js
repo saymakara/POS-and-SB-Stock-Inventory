@@ -18,7 +18,9 @@ const rules = [
 const targets = { staff_monthly_target: 110, staff_daily_target: 5, branch_monthly_target: 550, branch_daily_target: 25, reg_staff_monthly_target: 90 };
 const row = (id, name, br, n) => ({ staff_id: id, staff_name: name, branch_id: br, branch_name: 'Branch ' + br, khqr_install: n, khqr_replace: 0, khqr_materials: 0,
   pos_install: 0, pos_replace: 0, pos_battery: 0, sb_install: 0, sb_replace: 0, sb_maint: 0, sb_return: 0, cc_primary: 0, cc_supp: 0, extra: {} });
-const staffRows = [row('20001', 'STAFF Number1', '101', 10), row('30001', 'Regional One', '201', 10), row('30002', 'Regional Two', '201', 4)];
+const staffRows = [row('20001', 'STAFF Number1', '101', 10), row('30001', 'Regional One', '201', 10), row('30002', 'Regional Two', '201', 4),
+  // (3 Dec 2026) a portal account that is not a Merchant Visit staff member: not a KPI staff member any more
+  row('20002', 'STAFF Number2', '102', 7)];
 let mvState = { requested_at: null, requested_by: null, last_sync_at: '2026-12-02T01:00:00Z', last_count: 3, last_regional: 2, last_result: { added: 3, changed: 0, removed: 0 } };
 const mvStaff = [
   { staff_id: '20001', name: 'STAFF Number1', branch_text: '101 Branch', branch_id: '101', supervisor: '', region: 'Phnom Penh', active: true, manager: false, zone_lead: false, in_sheet: true },
@@ -76,6 +78,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   const staffRow = (name) => p.locator('main tbody tr').filter({ hasText: name }).first();
   const main = () => p.locator('main').innerText();
   ok(/STAFF Number1/.test(await main()) && /Regional One/.test(await main()) && /Regional Two/.test(await main()), 'All: Phnom Penh and Regional staff (Merchant Visit staff count too)');
+  ok(await p.locator('main tbody tr').filter({ hasText: /STAFF Number2\b/ }).count() === 0, 'a portal account outside the Merchant Visit staff list is not a KPI staff member');
   ok(await p.locator('main tbody tr').filter({ hasText: 'Regional Idle' }).count() > 0, 'a Merchant Visit staff member with no task yet is listed (0 points)');
   const rOne = await staffRow('Regional One').innerText().catch(() => '');
   const pOne = await staffRow('STAFF Number1').innerText().catch(() => '');

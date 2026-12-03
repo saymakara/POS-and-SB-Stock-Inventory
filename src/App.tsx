@@ -34,6 +34,7 @@ import { newRecordId } from './utils/ids';
 import { canMove, moveError, statusOf, onMove } from './utils/stages';
 import { csvFile } from './utils/csv';
 import { deduplicateStaffList, normalizeStaffName, getStaffAliases } from './utils/staffUtils';
+import { fetchMvStaff, getCachedMvStaff } from './services/mvStaffService';
 import { buildPpDirectoryScope, getControlledBranches, isPhnomPenhBranch, isUserInPhnomPenh } from './utils/fieldScope';
 import { tidFromMid } from './utils/tid';
 import { SaveGuard, throttled, watchNewVersion } from './utils/saveGuard';
@@ -3166,15 +3167,24 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     triggerToast(`Assigned ${serials.length} unit(s) to ${cleanStaff}`);
   }, [devices, handleSaveWorkflow, triggerToast]);
 
-  const staffTelegramMap = useMemo(() => {
+  // (3 Dec 2026) Telegram handles live on Merchant Visit staff (Staff Directory -> Merchant Visit Staff); a handle still
+  // saved on a portal account is used only when the staff member has none there. Built when a push is sent.
+  const buildStaffTelegramMap = useCallback(() => {
     const map = new Map<string, string>();
+    (getCachedMvStaff()?.staff || []).forEach((m) => {
+      if (!m.telegram) return;
+      map.set(m.staffId.toLowerCase().trim(), m.telegram);
+      if (m.name) map.set(m.name.toLowerCase().trim(), m.telegram);
+    });
     users.forEach((u) => {
       if (u.telegramUsername) {
         const clean = u.telegramUsername.trim().replace(/^@/, '');
         if (clean) {
-          map.set(u.name.toLowerCase().trim(), clean);
-          map.set(u.empId.toLowerCase().trim(), clean);
-          if (u.label) map.set(u.label.toLowerCase().trim(), clean);
+          const own = map.get(u.empId.toLowerCase().trim());
+          const tg = own || clean;
+          if (!map.has(u.name.toLowerCase().trim())) map.set(u.name.toLowerCase().trim(), tg);
+          if (!own) map.set(u.empId.toLowerCase().trim(), tg);
+          if (u.label && !map.has(u.label.toLowerCase().trim())) map.set(u.label.toLowerCase().trim(), tg);
         }
       }
     });
@@ -3206,6 +3216,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     // Immediately mark serials as pushed (removes them from sidebar badge count)
     list.forEach((sn) => inFlightPushSerials.current.add(sn));
     markConfiguringSerialsPushed(list);
+    await fetchMvStaff().catch(() => undefined);   // Telegram handles (a copy younger than 2 minutes is reused)
+    const staffTelegramMap = buildStaffTelegramMap();
 
     const operator = operatorLabel || profile?.name || 'System Admin';
     const nowTime = stampSecPP();

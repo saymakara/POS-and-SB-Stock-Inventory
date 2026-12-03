@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Device, Branch, UserRole, ThemeMode, TelegramRegionalGroup, User as AppUser } from '../types';
 import { resolveTelegramChatForBranch } from '../utils/errorLogger';
 import { generatePushTrackingId } from '../utils/telegram';
+import { mvTelegramMap, useMvStaff } from '../services/mvStaffService';
 import { normalizeStaffName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { hasKhmer } from '../utils/display';
 const dash = (v: string | null | undefined) => (String(v || '').trim() ? String(v) : '—');
@@ -453,21 +454,25 @@ export const PushConfiguringTab: React.FC<PushConfiguringTabProps> = React.memo(
     });
   }, [configuringDevices, deferredSearch, branchFilter, typeFilter, pushStatusFilter, isDevicePushed, getDevicePushId]);
 
-  // Lookup map for staff Telegram handles
+  // Lookup map for staff Telegram handles. (3 Dec 2026) Kept on Merchant Visit staff (Staff Directory -> Merchant Visit
+  // Staff); a handle still saved on a portal account is used only when the staff member has none there.
+  const mvStaff = useMvStaff();
   const userTelegramMap = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = mvTelegramMap(mvStaff);
     (users || []).forEach((u) => {
       if (u.telegramUsername) {
         const clean = u.telegramUsername.trim().replace(/^@/, '');
         if (clean) {
-          map.set(u.name.toLowerCase().trim(), clean);
-          map.set(u.empId.toLowerCase().trim(), clean);
-          if (u.label) map.set(u.label.toLowerCase().trim(), clean);
+          const tg = map.get(u.empId.toLowerCase().trim()) || clean;
+          [u.name, u.empId, u.label].forEach((k) => {
+            const key = String(k || '').toLowerCase().trim();
+            if (key && !map.has(key)) map.set(key, tg);
+          });
         }
       }
     });
     return map;
-  }, [users]);
+  }, [users, mvStaff]);
 
   // 6. Grouped by Assigned Staff / Team
   const teamGroups = useMemo(() => {
@@ -2030,7 +2035,7 @@ return (
                     <option value="" disabled className="bg-slate-900 text-slate-300">Assign to Staff...</option>
                     {users.filter(u => u.status !== 'Suspended').map((u) => (
                       <option key={u.uid} value={u.name} className="bg-slate-900 text-white font-medium">
-                        {u.name} (Code {u.branchId}){u.telegramUsername ? ` · @${u.telegramUsername.replace(/^@/, '')}` : ''}
+                        {u.name} (Code {u.branchId}){userTelegramMap.get(u.empId.toLowerCase().trim()) ? ` · @${userTelegramMap.get(u.empId.toLowerCase().trim())}` : ''}
                       </option>
                     ))}
                   </select>

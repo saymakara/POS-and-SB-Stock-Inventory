@@ -155,6 +155,8 @@ interface PpDirMember {
   isManagement: boolean;
   /** (2 Dec 2026) Regional staff (Merchant Visit Staff tab "Region", else the branch's region) */
   isRegional: boolean;
+  /** (3 Dec 2026) the branch / unit as written in the Merchant Visit Staff tab, used when the branch list has no name for it */
+  branchName?: string;
 }
 
 /** (2 Dec 2026) KPI Performance shows All staff, Phnom Penh only or Regional only */
@@ -423,6 +425,23 @@ function fmtBranchLabel(branchId: string, branchName: string, _short = false): s
   if (!branchId || branchId === 'UNASSIGNED') return clean;
   if (clean.endsWith(`(${branchId})`)) return clean;
   return `${clean} (${branchId})`;
+}
+
+/**
+ * (3 Dec 2026) "524-Ponhea Kraek District Branch" -> code 524 + name; "Regional Support" -> no code + name.
+ * A staff member whose branch is not (yet) in the portal's branch list still shows their own branch, never "Unassigned".
+ */
+function splitBranchText(text?: string | null): { code: string; name: string } {
+  const t = String(text || '').trim();
+  const m = t.match(/^(\d{3})\s*[-·:]?\s*(.*)$/);
+  return m ? { code: m[1], name: m[2].trim() } : { code: '', name: t };
+}
+
+/** the small line under a branch name: its code; a unit with no code (e.g. Regional Support): "No branch code" */
+function branchCodeLine(id?: string | null, name?: string | null): string {
+  if (id && id !== 'UNASSIGNED' && id.toLowerCase() !== 'unassigned') return id;
+  const n = String(name || '').trim();
+  return n && n.toLowerCase() !== 'unassigned' ? 'No branch code' : 'Unassigned';
 }
 
 function fmtBranchCode(id?: string | null): string {
@@ -1497,7 +1516,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return m;
   }, [branches]);
 
-  // Active Phnom Penh staff scoped directly from the Staff Directory tab (live cache -> App users fallback)
+  // Active staff scoped from Staff Directory -> Merchant Visit Staff (portal accounts only while that list is missing)
   const ppDirectoryScope = useMemo(() => {
     const branchById = branchLookup(branches);
 
@@ -1513,7 +1532,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       positionRaw: string | null | undefined,
       roleRaw: string | null | undefined,
       locationRaw: string | null | undefined,
-      active: boolean
+      active: boolean,
+      branchNameRaw?: string | null
     ) => {
       if (!active) return;
       const empId = String(empIdRaw || '').trim();
@@ -1535,6 +1555,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         role: String(roleRaw || 'BRANCH'),
         isManagement,
         isRegional,
+        branchName: String(branchNameRaw || '').trim() || undefined,
       };
       members.push(entry);
       if (empId) {
@@ -1548,8 +1569,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
     };
 
-    const hasCached = Boolean(cachedStaff && cachedStaff.length > 0);
-    const hasUsers = Boolean(users && users.length > 0);
+    // (3 Dec 2026) the KPI staff are the Merchant Visit staff (Staff tab, synced to the portal) - Phnom Penh and Regional.
+    // Portal accounts are sign-in only; they are used only while the Merchant Visit list is not there (SQL of 2 Dec not run).
+    const mvList = (mvStaff?.staff || []).filter((m) => m.active && m.inSheet);
+    mvList.forEach((m) => {
+      if (byEmpId.has(m.staffId) || byEmpId.has(m.staffId.toLowerCase())) return;
+      // (3 Dec 2026) a branch missing from the branch list ("524-Ponhea Kraek ...") keeps its code and name from the tab
+      const own = splitBranchText(m.branchText);
+      addIfEligible(m.staffId, m.name, m.branchId || own.code, '', 'BRANCH', m.region, true, own.name);
+    });
+    const hasCached = !mvList.length && Boolean(cachedStaff && cachedStaff.length > 0);
+    const hasUsers = !mvList.length && Boolean(users && users.length > 0);
     if (hasCached) {
       cachedStaff!.forEach((a) =>
         addIfEligible(a.empId, a.name, a.branchId, a.position, a.role, a.location, a.active !== false)
@@ -1559,14 +1589,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         addIfEligible(u.empId || u.uid, u.name, u.branchId, u.position, u.accessRole, u.location, u.status !== 'Suspended')
       );
     }
-    // (2 Dec 2026) every Merchant Visit staff member (Staff tab, synced to the portal) counts too - Phnom Penh and Regional
-    const mvList = (mvStaff?.staff || []).filter((m) => m.active && m.inSheet);
-    mvList.forEach((m) => {
-      if (byEmpId.has(m.staffId) || byEmpId.has(m.staffId.toLowerCase())) return;
-      addIfEligible(m.staffId, m.name, m.branchId, '', 'BRANCH', m.region, true);
-    });
 
-    const hasDirectory = hasCached || hasUsers || mvList.length > 0;
+    const hasDirectory = mvList.length > 0 || hasCached || hasUsers;
     const matchPpStaff = (
       staffId?: string | null,
       staffName?: string | null,
@@ -1800,7 +1824,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           staffId: canonId,
           staffName: canonName,
           branchId: canonBranch,
-          branchName: branchNameMap.get(canonBranch) || s.branchName || canonBranch,
+          branchName: branchNameMap.get(canonBranch) || (dir.branchName && canonBranch === dir.branchId ? dir.branchName : '') || s.branchName || canonBranch,
           extra: extraClone,
         });
       } else {
@@ -1830,7 +1854,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           staffId: empId,
           staffName: m.name,
           branchId: m.branchId,
-          branchName: branchNameMap.get(m.branchId) || m.branchId,
+          branchName: branchNameMap.get(m.branchId) || m.branchName || m.branchId,
           posInstall: 0, posReplace: 0, posBattery: 0,
           sbInstall: 0, sbReplace: 0, sbMaint: 0, sbReturn: 0,
           khqrInstall: 0, khqrReplace: 0, khqrMaterials: 0,
@@ -6537,7 +6561,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               <td className="py-2.5 px-1.5 text-center">
                                 <span
                                   className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/80 tabular-nums whitespace-nowrap"
-                                  title={s.branchId === 'UNASSIGNED' ? 'Unassigned' : s.branchId}
+                                  title={branchCodeLine(s.branchId, s.branchName)}
                                 >
                                   {fmtBranchCode(s.branchId)}
                                 </span>
@@ -6594,7 +6618,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             <td className="py-2.5 px-1.5 text-center">
                               <span
                                 className="font-mono text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/80 tabular-nums whitespace-nowrap"
-                                title={b.branchId === 'UNASSIGNED' ? 'Unassigned' : b.branchId}
+                                title={branchCodeLine(b.branchId, b.branchName)}
                               >
                                 {fmtBranchCode(b.branchId)}
                               </span>
@@ -7264,7 +7288,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         {cleanBranchName(row.name)}
                                       </span>
                                       <span className="block font-mono text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5">
-                                        {row.branchId && row.branchId !== 'UNASSIGNED' ? `${fmtBranchCode(row.branchId)}` : 'Unassigned'} · {row.staffCount} staff
+                                        {branchCodeLine(row.branchId, row.branchName)} · {row.staffCount} staff
                                       </span>
                                     </td>
                                   ) : (
@@ -7579,7 +7603,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         {cleanBranchName(row.branchName)}
                                       </span>
                                       <span className="block font-mono text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5">
-                                        {row.branchId && row.branchId !== 'UNASSIGNED' ? `${fmtBranchCode(row.branchId)}` : 'Unassigned'}
+                                        {branchCodeLine(row.branchId, row.branchName)}
                                       </span>
                                     </td>
 
@@ -7777,7 +7801,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 {cleanBranchName(b.branchName)}
                               </span>
                               <span className="block font-mono text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5">
-                                {b.branchId && b.branchId !== 'UNASSIGNED' ? `${fmtBranchCode(b.branchId)}` : 'Unassigned'}
+                                {branchCodeLine(b.branchId, b.branchName)}
                               </span>
                             </span>
                             <span className="text-center tabular-nums text-slate-700" title={activeTaskMeta ? `${brContributors.length} involved of ${b.staffCount} staff` : undefined}>
@@ -8266,7 +8290,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 {cleanBranchName(s.branchName)}
                               </span>
                               <span className="block font-mono text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5">
-                                {s.branchId && s.branchId !== 'UNASSIGNED' ? `${fmtBranchCode(s.branchId)}` : 'Unassigned'}
+                                {branchCodeLine(s.branchId, s.branchName)}
                               </span>
                             </span>
                             {stTaskMetric && (
