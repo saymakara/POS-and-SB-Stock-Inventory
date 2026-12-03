@@ -570,7 +570,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           icon: <Settings className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />,
           title: 'System & Policy Settings',
           subtitle: '',
-          desc: 'Configure 15-digit MID validation, 24-month POS battery lifecycle policies, operational SLA targets, hardware serial numbering standards, and data backup controls.',
+          desc: 'Configure MID & battery policies, SLA targets, serial standards, and backup controls.',
         };
     }
   })();

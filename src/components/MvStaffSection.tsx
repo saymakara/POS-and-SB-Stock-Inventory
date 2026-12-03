@@ -19,6 +19,16 @@ import { onPortalSync } from '../utils/portalSync';
 import { KPI_LEVEL_LABEL } from '../utils/kpiManagementUtils';
 import { KpiRoleBadges, LEVEL_RANK, MvKpiRoleDialog, TelegramTag, useKpiRoles } from './MvKpiRole';
 import { GRADE_TONE } from '../utils/kpiGrades';
+import {
+  PillMotion,
+  CAPSULE_TRACK_COMPACT_CLS,
+  CAPSULE_PILL_CLS,
+  CAPSULE_BTN_ACTIVE_CLS,
+  CAPSULE_BTN_INACTIVE_CLS,
+  CAPSULE_COUNT_ACTIVE_CLS,
+  CAPSULE_COUNT_INACTIVE_CLS,
+} from './PillMotion';
+import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
 import { useSort, SortTh } from '../utils/sort';
@@ -200,11 +210,11 @@ export const MvStaffSection: React.FC<{
             <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 tabular-nums">{counts.all}</span>
           </h3>
           <p className="text-[11.5px] text-slate-500 mt-0.5">
-            The Staff tab of the Merchant Visit app (Phnom Penh and Regional): the staff counted in KPI Performance and the Dashboard, with their KPI role and Telegram handle. No portal sign-in.
+            Synced field staff (Phnom Penh &amp; Regional) for KPI &amp; Telegram.
             {' '}Last sync: <strong className="font-semibold text-slate-700" data-mv-staff-last>{fmtWhen(data?.state.lastSyncAt || null)}</strong>
             {data?.state.lastPollAt && (
               <span data-mv-staff-checkin>
-                {' '}· App checked in: <strong className="font-semibold text-slate-700">{fmtWhen(data.state.lastPollAt)}</strong>
+                {' '}· Check-in: <strong className="font-semibold text-slate-700">{fmtWhen(data.state.lastPollAt)}</strong>
                 {data.state.lastPoll?.version ? ` (${data.state.lastPoll.version.split(' ')[0]})` : ''}
               </span>
             )}
@@ -252,22 +262,45 @@ export const MvStaffSection: React.FC<{
       )}
 
       <div className="px-5 py-3 flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-xs" role="tablist" aria-label="Merchant Visit staff region">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={region === t.id}
-              onClick={() => setRegion(t.id)}
-              className={`px-3 py-1 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                region === t.id ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t.id !== 'ALL' && <MapPin className={`w-3 h-3 ${t.id === 'Regional' ? 'text-slate-400' : 'text-sky-600'}`} aria-hidden />}
-              {t.label} <span className="tabular-nums text-slate-500">{t.n}</span>
-            </button>
-          ))}
+        <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-xs`} role="tablist" aria-label="Merchant Visit staff region">
+          {tabs.map((t) => {
+            const on = region === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setRegion(t.id)}
+                className={`relative px-3 py-1 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  on ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                }`}
+              >
+                {on && (
+                  <PillMotion
+                    layoutId="mv-staff-region-pill"
+                    aria-hidden
+                    className={CAPSULE_PILL_CLS}
+                    transition={SPRING_TAB_PILL}
+                  />
+                )}
+                {t.id !== 'ALL' && (
+                  <MapPin
+                    className={`relative z-10 w-3 h-3 shrink-0 ${t.id === 'Regional' ? 'text-amber-500' : 'text-sky-600'}`}
+                    aria-hidden
+                  />
+                )}
+                <span className="relative z-10">{t.label}</span>
+                <span
+                  className={`relative z-10 font-figure tabular-nums text-[10.5px] px-1.5 py-0.2 rounded-full transition-colors ${
+                    on ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS
+                  }`}
+                >
+                  {t.n}
+                </span>
+              </button>
+            );
+          })}
         </div>
         <div className="relative flex-1 min-w-[180px] max-w-sm">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
@@ -292,10 +325,20 @@ export const MvStaffSection: React.FC<{
       {gradesOn && region !== 'Phnom Penh' && (
         <div className="px-5 pb-3 flex flex-wrap items-center gap-2 text-[11.5px]" data-mv-grade-bar>
           <span className="text-slate-500">KPI Grade</span>
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Show Regional staff by KPI grade">
+          <div className={`${CAPSULE_TRACK_COMPACT_CLS} flex-wrap text-[11.5px]`} role="tablist" aria-label="Show Regional staff by KPI grade">
             {(['ALL', ...KPI_GRADE_IDS, 'NONE'] as const).map((k) => {
               const on = gradeShow === k;
               const label = k === 'ALL' ? 'All' : k === 'NONE' ? 'Default' : `${k} · ${gradeName(k)}`;
+              const dotCls =
+                k === 'ALL'
+                  ? 'bg-[#004e75]'
+                  : k === 'A'
+                  ? 'bg-emerald-500'
+                  : k === 'B'
+                  ? 'bg-sky-500'
+                  : k === 'C'
+                  ? 'bg-amber-500'
+                  : 'bg-slate-400';
               return (
                 <button
                   key={k}
@@ -305,9 +348,27 @@ export const MvStaffSection: React.FC<{
                   data-mv-grade-filter={k}
                   onClick={() => setGradeShow(k)}
                   title={k === 'NONE' ? `No grade set: the default grade (${gradeName(grades!.defaultGrade)}) applies` : undefined}
-                  className={`px-2 py-0.5 rounded-full font-medium border cursor-pointer ${on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                  className={`relative px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    on ? CAPSULE_BTN_ACTIVE_CLS : CAPSULE_BTN_INACTIVE_CLS
+                  }`}
                 >
-                  {label} <span className={`tabular-nums ${on ? 'text-white/70' : 'text-slate-400'}`}>{gradeCounts[k]}</span>
+                  {on && (
+                    <PillMotion
+                      layoutId="mv-staff-grade-pill"
+                      aria-hidden
+                      className={CAPSULE_PILL_CLS}
+                      transition={SPRING_TAB_PILL}
+                    />
+                  )}
+                  <span className={`relative z-10 w-2 h-2 rounded-full shrink-0 ${dotCls}`} aria-hidden />
+                  <span className="relative z-10">{label}</span>
+                  <span
+                    className={`relative z-10 font-figure tabular-nums text-[10px] px-1.5 py-0.2 rounded-full transition-colors ${
+                      on ? CAPSULE_COUNT_ACTIVE_CLS : CAPSULE_COUNT_INACTIVE_CLS
+                    }`}
+                  >
+                    {gradeCounts[k]}
+                  </span>
                 </button>
               );
             })}
