@@ -22,7 +22,7 @@ const staffRows = [row('20001', 'STAFF Number1', '101', 10), row('30001', 'Regio
   // (3 Dec 2026) a portal account that is not a Merchant Visit staff member: not a KPI staff member any more
   row('20002', 'STAFF Number2', '102', 7),
   // (3 Dec 2026) KPI role Special Shift (shown under 100 Special Shift; its own option in the region switch)
-  row('20090', 'SHIFT Person', '105', 6)];
+  row('20090', 'SHIFT Person', '105', 12)];
 let mvState = { requested_at: null, requested_by: null, last_sync_at: '2026-12-02T01:00:00Z', last_count: 3, last_regional: 2, last_result: { added: 3, changed: 0, removed: 0 } };
 const mvStaff = [
   { staff_id: '20090', name: 'SHIFT Person', branch_text: '105 Branch', branch_id: '105', supervisor: '', region: 'Phnom Penh', active: true, manager: false, zone_lead: false, in_sheet: true },
@@ -91,6 +91,10 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   ok(/Regional One/.test(await main()) && !(await p.locator('main tbody tr').filter({ hasText: 'STAFF Number1' }).count()), 'Regional: Regional staff only');
   await regionTabs.nth(1).click(); await sleep(1200);
   ok(/STAFF Number1/.test(await main()) && !(await p.locator('main tbody tr').filter({ hasText: 'Regional One' }).count()), 'Phnom Penh: Phnom Penh staff only');
+  const pctOf = (t) => (t.match(/\b\d+(\.\d+)?%/) || [''])[0];
+  // the staff table row (KPI by Staff), which has the Target %
+  const gridRow = (name) => p.locator('main [class*="grid-cols-[24px_minmax("]').filter({ hasText: name }).first().innerText().catch(() => '');
+  const ssInPP = pctOf(await gridRow('SHIFT Person'));
   ok(await p.evaluate(() => localStorage.getItem('kpi_region_view_v1')) === 'PP', 'the choice is remembered on this computer');
   // (3 Dec 2026) Special Shift: only the Special Shift staff, shown under 100 Special Shift
   await regionTabs.nth(3).click(); await sleep(1200);
@@ -98,6 +102,8 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   ok(/Special Shift/.test(ssTxt) && /\b100\b/.test(ssTxt) && !(await p.locator('main tbody tr').filter({ hasText: /STAFF Number1\b|Regional One/ }).count()),
     'Special Shift: only the Special Shift staff (100 Special Shift)', ssTxt);
   ok(await p.evaluate(() => localStorage.getItem('kpi_region_view_v1')) === 'SS', 'Special Shift is remembered too');
+  const ssPct = pctOf(await gridRow('SHIFT Person'));
+  ok(ssInPP && ssPct === ssInPP, 'Special Shift follows the Phnom Penh KPI: the same target % as in the Phnom Penh view (' + ssInPP + ' / ' + ssPct + ')');
   await regionTabs.nth(0).click(); await sleep(800);
 
   // ---- (3 Dec 2026) scrolled down: All / Phnom Penh / Regional float bottom-right with By Points / Task Count
