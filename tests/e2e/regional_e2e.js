@@ -20,9 +20,12 @@ const row = (id, name, br, n) => ({ staff_id: id, staff_name: name, branch_id: b
   pos_install: 0, pos_replace: 0, pos_battery: 0, sb_install: 0, sb_replace: 0, sb_maint: 0, sb_return: 0, cc_primary: 0, cc_supp: 0, extra: {} });
 const staffRows = [row('20001', 'STAFF Number1', '101', 10), row('30001', 'Regional One', '201', 10), row('30002', 'Regional Two', '201', 4),
   // (3 Dec 2026) a portal account that is not a Merchant Visit staff member: not a KPI staff member any more
-  row('20002', 'STAFF Number2', '102', 7)];
+  row('20002', 'STAFF Number2', '102', 7),
+  // (3 Dec 2026) KPI role Special Shift (shown under 100 Special Shift; its own option in the region switch)
+  row('20090', 'SHIFT Person', '105', 6)];
 let mvState = { requested_at: null, requested_by: null, last_sync_at: '2026-12-02T01:00:00Z', last_count: 3, last_regional: 2, last_result: { added: 3, changed: 0, removed: 0 } };
 const mvStaff = [
+  { staff_id: '20090', name: 'SHIFT Person', branch_text: '105 Branch', branch_id: '105', supervisor: '', region: 'Phnom Penh', active: true, manager: false, zone_lead: false, in_sheet: true },
   { staff_id: '20001', name: 'STAFF Number1', branch_text: '101 Branch', branch_id: '101', supervisor: '', region: 'Phnom Penh', active: true, manager: false, zone_lead: false, in_sheet: true },
   { staff_id: '30001', name: 'Regional One', branch_text: '201 Siem Reap', branch_id: '201', supervisor: '', region: 'Regional', active: true, manager: false, zone_lead: false, in_sheet: true },
   { staff_id: '30002', name: 'Regional Two', branch_text: '201 Siem Reap', branch_id: '201', supervisor: '', region: 'Regional', active: true, manager: false, zone_lead: true, in_sheet: true },
@@ -36,6 +39,7 @@ async function api(route) {
   if (/rpc\/kpi_dashboard_summary(_lite)?$/.test(path)) return json(route, 200, summary());
   if (/rpc\/kpi_dashboard_staff_slice(_lite)?$/.test(path)) return json(route, 200, { rules, targets, staff: staffRows });
   if (path === '/rest/v1/rpc/kpi_get_settings_fast') return json(route, 200, { rules, targets });
+  if (path === '/rest/v1/rpc/kpi_management_list') return json(route, 200, [{ staff_id: '20090', staff_name: 'SHIFT Person', level: 'SPECIAL_SHIFT' }]);
   if (path === '/rest/v1/kpi_point_rules') return json(route, 200, rules);
   if (path === '/rest/v1/rpc/kpi_save_rule') {
     calls.push(['rule', body.p]); const r = rules.find((x) => x.code === body.p.code);
@@ -74,7 +78,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await p.locator('aside, nav').getByText('KPI Performance', { exact: true }).first().click();
   await p.waitForFunction(() => /Regional One/.test(document.querySelector('main')?.innerText || ''), null, { timeout: 30000 }).catch(() => {}); await sleep(1500);
   const regionTabs = p.locator('[aria-label="KPI region"] [role=tab]');
-  ok(await regionTabs.count() === 3, 'KPI Performance: All / Phnom Penh / Regional');
+  ok(await regionTabs.count() === 4 && /Special Shift/.test(await regionTabs.nth(3).innerText()), 'KPI Performance: All / Phnom Penh / Regional / Special Shift');
   const staffRow = (name) => p.locator('main tbody tr').filter({ hasText: name }).first();
   const main = () => p.locator('main').innerText();
   ok(/STAFF Number1/.test(await main()) && /Regional One/.test(await main()) && /Regional Two/.test(await main()), 'All: Phnom Penh and Regional staff (Merchant Visit staff count too)');
@@ -88,6 +92,12 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await regionTabs.nth(1).click(); await sleep(1200);
   ok(/STAFF Number1/.test(await main()) && !(await p.locator('main tbody tr').filter({ hasText: 'Regional One' }).count()), 'Phnom Penh: Phnom Penh staff only');
   ok(await p.evaluate(() => localStorage.getItem('kpi_region_view_v1')) === 'PP', 'the choice is remembered on this computer');
+  // (3 Dec 2026) Special Shift: only the Special Shift staff, shown under 100 Special Shift
+  await regionTabs.nth(3).click(); await sleep(1200);
+  const ssTxt = await staffRow('SHIFT Person').innerText().catch(() => '');
+  ok(/Special Shift/.test(ssTxt) && /\b100\b/.test(ssTxt) && !(await p.locator('main tbody tr').filter({ hasText: /STAFF Number1\b|Regional One/ }).count()),
+    'Special Shift: only the Special Shift staff (100 Special Shift)', ssTxt);
+  ok(await p.evaluate(() => localStorage.getItem('kpi_region_view_v1')) === 'SS', 'Special Shift is remembered too');
   await regionTabs.nth(0).click(); await sleep(800);
 
   // ---- (3 Dec 2026) scrolled down: All / Phnom Penh / Regional float bottom-right with By Points / Task Count
@@ -96,7 +106,7 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await p.evaluate(() => { const els = [document.scrollingElement, ...document.querySelectorAll('main, main *')]; els.forEach((e) => { if (e && e.scrollHeight > e.clientHeight + 50) e.scrollTop = e.scrollHeight; }); });
   await sleep(900);
   const floatRegion = p.locator('[aria-label="KPI region quick switch"] [role=tab]');
-  ok(await floatBox.count() === 1 && await floatRegion.count() === 3 && await p.locator('[aria-label="KPI metric mode quick switch"] [role=tab]').count() === 2,
+  ok(await floatBox.count() === 1 && await floatRegion.count() === 4 && await p.locator('[aria-label="KPI metric mode quick switch"] [role=tab]').count() === 2,
     'scrolled down: All / Phnom Penh / Regional and By Points / Task Count float bottom-right');
   const fb = await floatBox.boundingBox().catch(() => null);
   ok(fb && fb.x + fb.width > 1500 && fb.y + fb.height > 900, 'floating switches sit bottom-right', fb);
@@ -150,9 +160,9 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await p.locator('aside').first().getByRole('button', { name: /Staff Directory/ }).first().click(); await sleep(2000);
   const sec = p.locator('[data-mv-staff]');
   await sec.scrollIntoViewIfNeeded().catch(() => {});
-  ok(await sec.isVisible() && await sec.locator('[data-mv-staff-row]').count() === 4, 'Staff Directory: Merchant Visit Staff list (4 staff)');
+  ok(await sec.isVisible() && await sec.locator('[data-mv-staff-row]').count() === 5, 'Staff Directory: Merchant Visit Staff list (5 staff)');
   const tabs = sec.locator('[role=tab]');
-  ok(/Phnom Penh\s*1/.test(await tabs.nth(1).innerText()) && /Regional\s*3/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 1, Regional 3');
+  ok(/Phnom Penh\s*2/.test(await tabs.nth(1).innerText()) && /Regional\s*3/.test(await tabs.nth(2).innerText()), 'counts: Phnom Penh 2, Regional 3');
   await tabs.nth(2).click(); await sleep(400);
   ok(await sec.locator('[data-mv-staff-row]').count() === 3, 'Regional tab: 3 staff');
   const idleBranch = await sec.locator('[data-mv-staff-row="30003"] td').nth(3).innerText().catch(() => '');
