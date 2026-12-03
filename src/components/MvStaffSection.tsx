@@ -95,7 +95,7 @@ export const MvStaffSection: React.FC<{
         } else if (Date.now() - started > WAIT_MS) {
           stopPoll();
           setWaiting(null);
-          setErr('The Merchant Visit app has not answered yet. It needs version 4.12.0 or later (it sends the Staff tab on its 5-minute timer). In the Merchant Visit Sheet, use the menu Portal > "Send staff list to the portal now" to send it at once.');
+          setErr('The Merchant Visit app has not answered yet. It needs version 4.12.1 or later (it sends the Staff tab on its 5-minute timer). In the Merchant Visit Sheet, use the menu Portal > "Send staff list to the portal now" to send it at once.');
         }
       }).catch(() => undefined);
     }, POLL_MS);
@@ -131,6 +131,12 @@ export const MvStaffSection: React.FC<{
           <p className="text-[11.5px] text-slate-500 mt-0.5">
             The Staff tab of the Merchant Visit app (Phnom Penh and Regional). Counted in KPI Performance and the Dashboard. No portal sign-in.
             {' '}Last sync: <strong className="font-semibold text-slate-700" data-mv-staff-last>{fmtWhen(data?.state.lastSyncAt || null)}</strong>
+            {data?.state.lastPollAt && (
+              <span data-mv-staff-checkin>
+                {' '}· App checked in: <strong className="font-semibold text-slate-700">{fmtWhen(data.state.lastPollAt)}</strong>
+                {data.state.lastPoll?.version ? ` (${data.state.lastPoll.version.split(' ')[0]})` : ''}
+              </span>
+            )}
           </p>
         </div>
         {isAdmin && (
@@ -158,13 +164,19 @@ export const MvStaffSection: React.FC<{
         </div>
       )}
       {err && <div className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">{err}</div>}
-      {/* (03 Dec 2026) asked before, never answered: the app is older than 4.12.0 (it does not know this request yet) */}
+      {/* (03 Dec 2026) the app's own check-in (4.12.1+): a problem it reported, or no check-in at all */}
+      {isAdmin && data?.ready !== false && data?.state.lastPoll?.error && (
+        <div className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert" data-mv-staff-app-error>
+          The Merchant Visit app reported a problem at {fmtWhen(data.state.lastPollAt)}: {data.state.lastPoll.error}
+        </div>
+      )}
       {isAdmin && !waiting && !err && data?.ready !== false && !data?.state.lastSyncAt && data?.state.requestedAt
         && Date.now() - Date.parse(data.state.requestedAt) > 10 * 60_000 && (
         <div className="mx-5 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="status" data-mv-staff-never>
-          Sync was requested at {fmtWhen(data.state.requestedAt)}, but the Merchant Visit app has never sent its Staff tab.
-          Install Merchant Visit <strong>4.12.0</strong> (Code.gs and Index.html, then Deploy &gt; Manage deployments &gt; New version),
-          then in the Merchant Visit Sheet use the menu Portal &gt; <strong>Send staff list to the portal now</strong>.
+          Sync was requested at {fmtWhen(data.state.requestedAt)}, but the Merchant Visit app has never sent its Staff tab
+          {data.state.lastPollAt ? '.' : ', and it has never checked in.'}
+          {' '}Install Merchant Visit <strong>4.12.1</strong> (Code.gs only), then in the Merchant Visit Sheet use the menu
+          Portal &gt; <strong>Send staff list to the portal now</strong>: it sends the list at once, or shows why it cannot.
         </div>
       )}
 

@@ -33,6 +33,10 @@ export interface MvStaffSyncState {
   lastCount: number | null;
   lastRegional: number | null;
   lastResult: { staff?: number; regional?: number; added?: number; changed?: number; removed?: number } | null;
+  /** (03 Dec 2026) when the Merchant Visit app last checked in (its 5-minute timer, 4.12.1+; null: never) */
+  lastPollAt: string | null;
+  /** what it said then: its version, the staff in its Staff tab, its last problem ('' = none) */
+  lastPoll: { version: string; staff: number | null; error: string } | null;
 }
 
 export interface MvStaffData {
@@ -44,7 +48,7 @@ export interface MvStaffData {
 
 export const MV_STAFF_EVENT = 'portal:mv-staff';
 const LS_KEY = 'mv_staff_v1';
-const EMPTY_STATE: MvStaffSyncState = { requestedAt: null, requestedBy: null, lastSyncAt: null, lastCount: null, lastRegional: null, lastResult: null };
+const EMPTY_STATE: MvStaffSyncState = { requestedAt: null, requestedBy: null, lastSyncAt: null, lastCount: null, lastRegional: null, lastResult: null, lastPollAt: null, lastPoll: null };
 
 let cache: MvStaffData | null = (() => {
   try {
@@ -81,6 +85,10 @@ const mapState = (s: any): MvStaffSyncState => ({
   lastCount: s?.last_count ?? null,
   lastRegional: s?.last_regional ?? null,
   lastResult: s?.last_result || null,
+  lastPollAt: s?.last_poll_at || null,
+  lastPoll: s?.last_poll
+    ? { version: String(s.last_poll.version || ''), staff: s.last_poll.staff ?? null, error: String(s.last_poll.error || '') }
+    : null,
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

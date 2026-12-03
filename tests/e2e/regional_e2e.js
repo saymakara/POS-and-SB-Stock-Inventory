@@ -122,6 +122,15 @@ S.state.reqs.unshift({ req_id: 'REQ-20261202-DEL001', date: '2026-12-02 09:00', 
   await sec.locator('[data-mv-staff-sync]').click(); await sleep(800);
   ok(calls.some((c) => c[0] === 'sync') && /Waiting for the app/.test(await sec.innerText()), 'Sync from Merchant Visit: requested, waiting for the app');
   ok(!/PIN|Telegram ID/i.test(await sec.locator('table').innerText()), 'no PIN or Telegram ID shown');
+  // (03 Dec 2026) the app's check-in (Merchant Visit 4.12.1) and a problem it reported
+  mvState = Object.assign({}, mvState, { last_poll_at: new Date().toISOString(), last_poll: { version: '4.12.1 (3 Dec 2026)', staff: 3, error: 'HTTP 500: boom' } });
+  await p.locator('aside').first().getByRole('button', { name: /Staff Directory/ }).first().click(); await sleep(300);
+  await p.evaluate(() => { try { localStorage.removeItem('mv_staff_v1'); } catch (e) { /* */ } });
+  await p.reload(); await sleep(2500);
+  await p.locator('aside').first().getByRole('button', { name: /Staff Directory/ }).first().click().catch(() => {}); await sleep(2000);
+  const sec2 = p.locator('[data-mv-staff]'); await sec2.scrollIntoViewIfNeeded().catch(() => {});
+  ok(/App checked in:.*\(4\.12\.1\)/.test(await sec2.locator('[data-mv-staff-checkin]').innerText().catch(() => '')), 'the app check-in is shown with its version');
+  ok(/reported a problem.*HTTP 500: boom/.test(await sec2.locator('[data-mv-staff-app-error]').innerText().catch(() => '')), 'a problem the app reported is shown');
 
   // ---- Stock Requests: Delete (Super Admin)
   await p.locator('aside').first().getByText('Stock Requests', { exact: true }).click(); await sleep(1800);
