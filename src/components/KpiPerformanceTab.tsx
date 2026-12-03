@@ -408,6 +408,22 @@ const NF_INT = new Intl.NumberFormat('en-US');
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 const fmtInt = (n: number) => NF_INT.format(n);
 
+/**
+ * (3 Dec 2026) Search: digits only = a Staff ID or a branch code (matches from the start: "105" finds branch 105 and
+ * Staff IDs starting 105); anything else = name, ID, branch or position containing the text.
+ */
+const isCodeQuery = (q: string) => /^\d+$/.test(q);
+function matchStaffQuery(q: string, s: { staffId?: string; staffName?: string; branchId?: string; branchName?: string; position?: string }): boolean {
+  if (!q) return true;
+  if (isCodeQuery(q)) return String(s.staffId || '').startsWith(q) || String(s.branchId || '').startsWith(q);
+  return `${s.staffId || ''} ${s.staffName || ''} ${s.branchId || ''} ${s.branchName || ''} ${s.position || ''}`.toLowerCase().includes(q);
+}
+function matchBranchQuery(q: string, branchId: string, branchName: string): boolean {
+  if (!q) return true;
+  if (isCodeQuery(q)) return String(branchId || '').startsWith(q);
+  return `${branchId} ${branchName}`.toLowerCase().includes(q);
+}
+
 function cleanBranchName(name: string, _stripSuffix = false): string {
   const base = (name || '')
     .replace(/^Code\s+\d+\s*[·-]\s*|^\d{3}\s*[-·]\s*/i, '')
@@ -2259,7 +2275,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && b.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && b.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && b.boothTasks === 0) return false;
-      if (q && !`${b.branchId} ${b.branchName}`.toLowerCase().includes(q)) return false;
+      if (!matchBranchQuery(q, b.branchId, b.branchName)) return false;
       return true;
     });
 
@@ -2375,7 +2391,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (categoryFilter === 'Credit Card' && s.ccTasks === 0) return false;
       if (categoryFilter === 'Merchant Visit' && s.mvTasks === 0) return false;
       if (categoryFilter === 'Booth Event' && s.boothTasks === 0) return false;
-      if (q && !`${s.staffId} ${s.staffName} ${s.branchId} ${s.branchName} ${s.position || ''}`.toLowerCase().includes(q)) return false;
+      if (!matchStaffQuery(q, s)) return false;
       return true;
     });
 
@@ -3069,7 +3085,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       const canonBranch = dir.branchId || ms.branchId || 'UNASSIGNED';
       const canonName = branchNameMap.get(canonBranch) || ms.branchName || canonBranch;
       if (branchFilter && canonBranch !== branchFilter) continue;
-      if (q && !`${canonBranch} ${canonName}`.toLowerCase().includes(q)) continue;
+      if (!matchBranchQuery(q, canonBranch, canonName)) continue;
       let b = branchAcc.get(canonBranch);
       if (!b) {
         b = {
@@ -3945,7 +3961,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         return cell;
       });
 
-      if (q && !`${s.staffId} ${s.staffName} ${s.branchId} ${s.branchName} ${s.position}`.toLowerCase().includes(q)) {
+      if (!matchStaffQuery(q, s)) {
         return;
       }
       if ((categoryFilter !== 'ALL' || taskFilter !== 'ALL') && totalSelCount === 0 && total === 0) {
@@ -4013,7 +4029,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
     const builtBranches: MonthlyMatrixRow[] = [];
     branchAccum.forEach((b) => {
-      if (q && !`${b.branchId} ${b.branchName}`.toLowerCase().includes(q)) return;
+      if (!matchBranchQuery(q, b.branchId, b.branchName)) return;
       const targetStaffMult = Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount);
       // (2 Dec 2026) Regional officers count with the Regional target; the branch's region = most of its officers
       const regOfficers = Math.min(targetStaffMult, b.kpiStaffCountReg);
@@ -4449,52 +4465,29 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const handleStatusFilterChange = useCallback((v: string) => {
     startMatrixTransition(() => setStatusFilter(v as 'ALL' | KpiRating));
   }, []);
-  const handleTableTaskSelect = useCallback((code: string) => handleSelectTaskFilter(code, false), [handleSelectTaskFilter]);
 
+  // (3 Dec 2026) the table's "Task" drop-down is now a search by Staff ID or branch code (same search as the top bar).
+  // A task picked from the sub-category graph still filters the table; it shows here as a chip that clears it.
   const tableTaskFilterEl = useMemo(() => ((
     <div className="inline-flex items-center gap-1.5">
-      <span className="text-[11px] text-slate-500 font-medium">Task:</span>
-      <InstantSelect
-        aria-label="Filter table by task sub-category"
-        value={taskFilter}
-        onChange={handleTableTaskSelect}
-        title="Filter this table by specific task (sub-category) to view involved staff and branches"
-        className={(v) => `text-xs rounded-xl border px-2.5 py-1 cursor-pointer max-w-[230px] font-medium outline-none transition ${
-          v !== 'ALL'
-            ? 'border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] font-semibold'
-            : 'border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700'
-        }`}
-      >
-        <option value="ALL">All Tasks</option>
-        {(['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Booth Event', 'Other'] as KpiViewCategory[])
-          .filter((cat) => categoryFilter === 'ALL' || categoryFilter === cat)
-          .map((cat) => {
-            const catItems = taskCatalog.list.filter((it) => it.category === cat);
-            if (!catItems.length) return null;
-            return (
-              <optgroup key={cat} label={cat}>
-                {catItems.map((it) => (
-                  <option key={it.code} value={it.code}>
-                    {it.label} ({fmtInt(it.count)} · {it.staffCount} staff)
-                  </option>
-                ))}
-              </optgroup>
-            );
-          })}
-      </InstantSelect>
+      <div className="relative w-[200px]" data-kpi-table-search>
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
+        <KpiSearchInput value={query} onCommit={setQuery} label="Search by Staff ID or branch code" placeholder="Staff ID or branch code…" />
+      </div>
       {taskFilter !== 'ALL' && (
         <button
           type="button"
           onClick={() => handleSelectTaskFilter('ALL', false)}
           title="Clear task filter"
           aria-label="Clear task filter"
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs rounded-xl border px-2 py-1 border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] font-semibold cursor-pointer max-w-[220px]"
         >
-          <X className="w-3.5 h-3.5" aria-hidden />
+          <span className="truncate">{taskCatalog.byCode.get(taskFilter)?.label || ruleMap.get(taskFilter)?.subCategory || taskFilter}</span>
+          <X className="w-3.5 h-3.5 shrink-0" aria-hidden />
         </button>
       )}
     </div>
-  )), [categoryFilter, handleSelectTaskFilter, handleTableTaskSelect, taskCatalog.list, taskFilter]);
+  )), [handleSelectTaskFilter, query, ruleMap, taskCatalog.byCode, taskFilter]);
 
   const exportBranchCsv = useLatestFn(async () => {
     if (!statusFilteredBranches.length) return 0;
@@ -9099,7 +9092,7 @@ const SubCategoryMiniGrid: React.FC<{ raw: KpiRawCounts; ruleMap: Map<string, Kp
  * (3 Dec 2026, speed) The search box keeps its own text, so every key shows at once; the page (hundreds of rows,
  * charts) follows 160 ms after the last key, as a background update. A change from outside (Clear filters) is shown.
  */
-const KpiSearchInput = React.memo(function KpiSearchInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+const KpiSearchInput = React.memo(function KpiSearchInput({ value, onCommit, label = 'Search branch or staff', placeholder = 'Search branch or staff…' }: { value: string; onCommit: (v: string) => void; label?: string; placeholder?: string }) {
   const [text, setText] = useState(value);
   const [, startSearch] = useTransition();
   const timer = useRef<number | null>(null);
@@ -9118,11 +9111,11 @@ const KpiSearchInput = React.memo(function KpiSearchInput({ value, onCommit }: {
   };
   return (
     <input
-      aria-label="Search branch or staff"
+      aria-label={label}
       value={text}
       onChange={(e) => { setText(e.target.value); commit(e.target.value); }}
       onKeyDown={(e) => { if (e.key === 'Enter') { if (timer.current) window.clearTimeout(timer.current); timer.current = null; sent.current = text; startSearch(() => onCommit(text)); } }}
-      placeholder="Search branch or staff…"
+      placeholder={placeholder}
       className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200/90 bg-slate-50/70 focus:bg-white outline-none focus:border-slate-400 text-slate-800 placeholder:text-slate-400 font-medium transition"
     />
   );
