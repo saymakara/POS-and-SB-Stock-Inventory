@@ -956,7 +956,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     let unsubscribe: () => void = () => {};
     let unsubscribeField: () => void = () => {};
     const countPending = () =>
-      countPendingFieldEventsByType(phoneReviewScopeRef.current, branchesRef.current).then((c) => {
+      countPendingFieldEventsByType(phoneReviewScopeRef.current, branchesRef.current, 0).then((c) => {
         if (alive && c !== null) applyPendingByType(c);
       });
 
@@ -1190,7 +1190,7 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
         }
         if (changed.has('field')) {
           scheduleDomain('field', 450, () => {
-            void countPendingFieldEventsByType(phoneReviewScopeRef.current, branchesRef.current).then((c) => {
+            void countPendingFieldEventsByType(phoneReviewScopeRef.current, branchesRef.current, 0).then((c) => {
               if (alive && c !== null) applyPendingByType(c);
             });
           });
@@ -5230,7 +5230,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       triggerToast={triggerToast}
                       onApplied={() => {
                         // the live feed brings the changed units and history; verify the scoped waiting count
-                        countPendingFieldEventsByType(appSettings.phoneReviewScope || 'PHNOM_PENH', branches).then(
+                        countPendingFieldEventsByType(appSettings.phoneReviewScope || 'PHNOM_PENH', branches, 0).then(
                           (c) => c !== null && applyPendingByType(c)
                         );
                       }}

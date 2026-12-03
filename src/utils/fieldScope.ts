@@ -255,6 +255,38 @@ export interface PpDirectoryScope {
  * (Dashboard, KPI Performance, Merchant Deployment, Merchant History, Stock Inventory, SIM Cards,
  * Stock Requests, Branch Codes). Phone App Review deliberately stays independent.
  */
+/** (03 Dec 2026) Branch id / code -> branch, for the region rule below. */
+export function branchLookup(branches: Branch[]): Map<string, Branch> {
+  const m = new Map<string, Branch>();
+  branches.forEach((b) => {
+    if (b.id) m.set(String(b.id).trim(), b);
+    if (b.code) m.set(String(b.code).trim(), b);
+  });
+  return m;
+}
+
+/**
+ * (03 Dec 2026) The ONE rule that decides Phnom Penh or Regional for a staff member - the Dashboard, KPI Performance and
+ * every other screen use it, so a person is never Phnom Penh on one page and Regional on another:
+ * the Merchant Visit Staff tab's Region when the person is on it, else the branch (not a Phnom Penh branch = Regional),
+ * else the staff form's Location (anything but Phnom Penh / Head Office = Regional).
+ * `mvRegion` keys are lower-case Employee IDs.
+ */
+export function isRegionalStaff(
+  empId: string,
+  branchId: string,
+  location: string,
+  branchById: Map<string, Branch>,
+  mvRegion: Map<string, string>
+): boolean {
+  const mvReg = empId ? mvRegion.get(empId.toLowerCase()) : undefined;
+  if (mvReg) return mvReg === 'Regional';
+  const brObj = branchId ? branchById.get(branchId) : undefined;
+  const branchPp = !branchId || (brObj ? isPhnomPenhBranch(brObj) : isPhnomPenhBranch({ id: branchId, code: branchId, name: '' }));
+  const loc = location.trim();
+  return !branchPp || (!!loc && !/phnom\s*penh|head\s*office/i.test(loc));
+}
+
 export function buildPpDirectoryScope(
   branches: Branch[],
   users: User[],
@@ -266,11 +298,7 @@ export function buildPpDirectoryScope(
   const regionOk = (isRegional: boolean) => region === 'ALL' || (region === 'REGIONAL') === isRegional;
   const mvRegion = new Map<string, 'Phnom Penh' | 'Regional'>();
   (opts?.mvStaff || []).forEach((m) => { if (m.staffId) mvRegion.set(m.staffId.trim().toLowerCase(), m.region); });
-  const branchById = new Map<string, Branch>();
-  branches.forEach((b) => {
-    if (b.id) branchById.set(String(b.id).trim(), b);
-    if (b.code) branchById.set(String(b.code).trim(), b);
-  });
+  const branchById = branchLookup(branches);
 
   const isBranchInScope = (branchId?: string | null, branchName?: string | null): boolean => {
     const id = String(branchId || '').trim();
@@ -300,11 +328,7 @@ export function buildPpDirectoryScope(
     const branchId = String(branchIdRaw || '').trim();
     if (!empId && !name) return;
 
-    const loc = String((empId && locOverrides[empId]) || locationRaw || 'Phnom Penh').trim();
-    const brObj = branchId ? branchById.get(branchId) : undefined;
-    const branchPp = !branchId || (brObj ? isPhnomPenhBranch(brObj) : isPhnomPenhBranch({ id: branchId, code: branchId, name: '' }));
-    const mvReg = empId ? mvRegion.get(empId.toLowerCase()) : undefined;
-    const isRegional = mvReg ? mvReg === 'Regional' : (!branchPp || (!!loc && !/phnom\s*penh|head\s*office/i.test(loc)));
+    const isRegional = isRegionalStaff(empId, branchId, String((empId && locOverrides[empId]) || locationRaw || ''), branchById, mvRegion);
     if (!regionOk(isRegional)) return;
     if (memberByEmpId.has(empId) && empId) return;                    // (already in the list)
 

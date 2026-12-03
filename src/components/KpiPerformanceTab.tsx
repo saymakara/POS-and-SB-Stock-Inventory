@@ -22,7 +22,7 @@ import { fetchTeamLeads } from '../services/kpiTeamLeadService';
 import { getCachedStaff, loadStaff, onStaffList } from '../services/staffCache';
 import type { StaffAccount } from '../services/supabaseService';
 import { normalizeStaffName } from '../utils/staffUtils';
-import { isPhnomPenhBranch } from '../utils/fieldScope';
+import { isPhnomPenhBranch, isRegionalStaff, branchLookup } from '../utils/fieldScope';
 import { useMvStaff, mvStaffRegionMap } from '../services/mvStaffService';
 import { computeKpiPointsByRegion, addRawCounts, subtractRawCounts } from '../utils/kpiPoints';
 import {
@@ -1496,11 +1496,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
   // Active Phnom Penh staff scoped directly from the Staff Directory tab (live cache -> App users fallback)
   const ppDirectoryScope = useMemo(() => {
-    const branchById = new Map<string, Branch>();
-    branches.forEach((b) => {
-      if (b.id) branchById.set(String(b.id).trim(), b);
-      if (b.code) branchById.set(String(b.code).trim(), b);
-    });
+    const branchById = branchLookup(branches);
 
     const locOverrides = loadLocationOverrides();
     const byEmpId = new Map<string, PpDirMember>();
@@ -1524,13 +1520,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
       // (2 Dec 2026) Phnom Penh AND Regional: the region is the Merchant Visit Staff tab's "Region", else the branch's
       // (and the old "Location" of the staff form); the All / Phnom Penh / Regional view keeps the staff of that region
-      const loc = String((empId && locOverrides[empId]) || locationRaw || '').trim();
-      const brObj = branchById.get(branchId);
-      const branchIsPP = !branchId || (brObj
-        ? isPhnomPenhBranch(brObj)
-        : isPhnomPenhBranch({ id: branchId, code: branchId, name: '' }));
-      const mvReg = empId ? mvRegion.get(empId.toLowerCase()) : undefined;
-      const isRegional = mvReg ? mvReg === 'Regional' : (!branchIsPP || (!!loc && !/phnom\s*penh|head\s*office/i.test(loc)));
+      const isRegional = isRegionalStaff(empId, branchId, String((empId && locOverrides[empId]) || locationRaw || ''), branchById, mvRegion);   // (03 Dec 2026) the shared rule
       if (regionView !== 'ALL' && (regionView === 'REG') !== isRegional) return;
 
       const isManagement = isStaffManagementExempt(empId, name, exemptSet);
@@ -1792,25 +1782,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           extra: extraClone,
         });
       } else {
-        prev.posInstall += s.posInstall;
-        prev.posReplace += s.posReplace;
-        prev.posBattery += s.posBattery;
-        prev.sbInstall += s.sbInstall;
-        prev.sbReplace += s.sbReplace;
-        prev.sbMaint += s.sbMaint;
-        prev.sbReturn += s.sbReturn;
-        prev.khqrInstall += s.khqrInstall;
-        prev.khqrReplace += s.khqrReplace;
-        prev.khqrMaterials += s.khqrMaterials;
-        prev.ccPrimary += s.ccPrimary;
-        prev.ccSupp += s.ccSupp;
-        prev.adjPts = (prev.adjPts || 0) + (s.adjPts || 0);
-        prev.adjBooth = (prev.adjBooth || 0) + (s.adjBooth || 0);
-        prev.boPos = (prev.boPos || 0) + (s.boPos || 0);
-        prev.boSb = (prev.boSb || 0) + (s.boSb || 0);
-        prev.boKhqr = (prev.boKhqr || 0) + (s.boKhqr || 0);
-        prev.boCc = (prev.boCc || 0) + (s.boCc || 0);
-        prev.boMv = (prev.boMv || 0) + (s.boMv || 0);
+        accumulateRawCounts(prev, s);   // (03 Dec 2026) one shared sum
         prev.posSubmitted += s.posSubmitted;
         prev.posRejected += s.posRejected;
         prev.sbSubmitted += s.sbSubmitted;
@@ -1818,7 +1790,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         prev.khqrFailed += s.khqrFailed;
         prev.ccSubmitted += s.ccSubmitted;
         prev.ccRejected += s.ccRejected;
-        addExtraCounts(prev, s);
       }
     }
 
@@ -1979,26 +1950,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
       if (s.isRegional) addRawCounts(b.rawReg, s);
       b.staffList.push(s);
-      b.raw.posInstall += s.posInstall;
-      b.raw.posReplace += s.posReplace;
-      b.raw.posBattery += s.posBattery;
-      b.raw.sbInstall += s.sbInstall;
-      b.raw.sbReplace += s.sbReplace;
-      b.raw.sbMaint += s.sbMaint;
-      b.raw.sbReturn += s.sbReturn;
-      b.raw.khqrInstall += s.khqrInstall;
-      b.raw.khqrReplace += s.khqrReplace;
-      b.raw.khqrMaterials += s.khqrMaterials;
-      b.raw.ccPrimary += s.ccPrimary;
-      b.raw.ccSupp += s.ccSupp;
-      b.raw.adjPts = (b.raw.adjPts || 0) + (s.adjPts || 0);
-      b.raw.adjBooth = (b.raw.adjBooth || 0) + (s.adjBooth || 0);
-      b.raw.boPos = (b.raw.boPos || 0) + (s.boPos || 0);
-      b.raw.boSb = (b.raw.boSb || 0) + (s.boSb || 0);
-      b.raw.boKhqr = (b.raw.boKhqr || 0) + (s.boKhqr || 0);
-      b.raw.boCc = (b.raw.boCc || 0) + (s.boCc || 0);
-      b.raw.boMv = (b.raw.boMv || 0) + (s.boMv || 0);
-      addExtraCounts(b.raw, s);
+      accumulateRawCounts(b.raw, s);   // (03 Dec 2026) one shared sum
       b.totalSubmitted += s.posSubmitted + s.sbSubmitted + s.khqrTasks + s.ccSubmitted;
       b.totalIssues += s.posRejected + s.sbRejected + s.khqrFailed + s.ccRejected;
     });
@@ -2598,26 +2550,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (dir.isRegional) addRawCounts(b.rawReg || (b.rawReg = emptyRawCounts()), ms);   // (2 Dec 2026) Regional points
         b.branches.add(dir.branchId);
         b.staff.add(dir.empId || dir.name.toLowerCase());
-        b.raw.posInstall += ms.posInstall;
-        b.raw.posReplace += ms.posReplace;
-        b.raw.posBattery += ms.posBattery;
-        b.raw.sbInstall += ms.sbInstall;
-        b.raw.sbReplace += ms.sbReplace;
-        b.raw.sbMaint += ms.sbMaint;
-        b.raw.sbReturn += ms.sbReturn;
-        b.raw.khqrInstall += ms.khqrInstall;
-        b.raw.khqrReplace += ms.khqrReplace;
-        b.raw.khqrMaterials += ms.khqrMaterials;
-        b.raw.ccPrimary += ms.ccPrimary;
-        b.raw.ccSupp += ms.ccSupp;
-        b.raw.adjPts = (b.raw.adjPts || 0) + (ms.adjPts || 0);
-        b.raw.adjBooth = (b.raw.adjBooth || 0) + (ms.adjBooth || 0);
-        b.raw.boPos = (b.raw.boPos || 0) + (ms.boPos || 0);
-        b.raw.boSb = (b.raw.boSb || 0) + (ms.boSb || 0);
-        b.raw.boKhqr = (b.raw.boKhqr || 0) + (ms.boKhqr || 0);
-        b.raw.boCc = (b.raw.boCc || 0) + (ms.boCc || 0);
-        b.raw.boMv = (b.raw.boMv || 0) + (ms.boMv || 0);
-        addExtraCounts(b.raw, ms);
+        accumulateRawCounts(b.raw, ms);   // (03 Dec 2026) one shared sum
       }
       enriched = Array.from(buckets.values())
         .sort((a, b) => b.raw.period.localeCompare(a.raw.period))
@@ -3031,26 +2964,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         branchAcc.set(canonBranch, b);
       }
       if (dir.isRegional) addRawCounts(b.rawReg || (b.rawReg = emptyRawCounts()), ms);
-      b.raw.posInstall += ms.posInstall;
-      b.raw.posReplace += ms.posReplace;
-      b.raw.posBattery += ms.posBattery;
-      b.raw.sbInstall += ms.sbInstall;
-      b.raw.sbReplace += ms.sbReplace;
-      b.raw.sbMaint += ms.sbMaint;
-      b.raw.sbReturn += ms.sbReturn;
-      b.raw.khqrInstall += ms.khqrInstall;
-      b.raw.khqrReplace += ms.khqrReplace;
-      b.raw.khqrMaterials += ms.khqrMaterials;
-      b.raw.ccPrimary += ms.ccPrimary;
-      b.raw.ccSupp += ms.ccSupp;
-      b.raw.adjPts = (b.raw.adjPts || 0) + (ms.adjPts || 0);
-      b.raw.adjBooth = (b.raw.adjBooth || 0) + (ms.adjBooth || 0);
-      b.raw.boPos = (b.raw.boPos || 0) + (ms.boPos || 0);
-      b.raw.boSb = (b.raw.boSb || 0) + (ms.boSb || 0);
-      b.raw.boKhqr = (b.raw.boKhqr || 0) + (ms.boKhqr || 0);
-      b.raw.boCc = (b.raw.boCc || 0) + (ms.boCc || 0);
-      b.raw.boMv = (b.raw.boMv || 0) + (ms.boMv || 0);
-      addExtraCounts(b.raw, ms);
+      accumulateRawCounts(b.raw, ms);   // (03 Dec 2026) one shared sum
     }
 
     let actualPoints = 0;
@@ -3556,26 +3470,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
       b.staffCount += 1;
       if (s.isRegional) addRawCounts(b.rawReg || (b.rawReg = emptyRawCounts()), s);
-      b.raw.posInstall += s.posInstall;
-      b.raw.posReplace += s.posReplace;
-      b.raw.posBattery += s.posBattery;
-      b.raw.sbInstall += s.sbInstall;
-      b.raw.sbReplace += s.sbReplace;
-      b.raw.sbMaint += s.sbMaint;
-      b.raw.sbReturn += s.sbReturn;
-      b.raw.khqrInstall += s.khqrInstall;
-      b.raw.khqrReplace += s.khqrReplace;
-      b.raw.khqrMaterials += s.khqrMaterials;
-      b.raw.ccPrimary += s.ccPrimary;
-      b.raw.ccSupp += s.ccSupp;
-      b.raw.adjPts = (b.raw.adjPts || 0) + (s.adjPts || 0);
-      b.raw.adjBooth = (b.raw.adjBooth || 0) + (s.adjBooth || 0);
-      b.raw.boPos = (b.raw.boPos || 0) + (s.boPos || 0);
-      b.raw.boSb = (b.raw.boSb || 0) + (s.boSb || 0);
-      b.raw.boKhqr = (b.raw.boKhqr || 0) + (s.boKhqr || 0);
-      b.raw.boCc = (b.raw.boCc || 0) + (s.boCc || 0);
-      b.raw.boMv = (b.raw.boMv || 0) + (s.boMv || 0);
-      addExtraCounts(b.raw, s);
+      accumulateRawCounts(b.raw, s);   // (03 Dec 2026) one shared sum
     });
 
     const monthBranches = Array.from(bMap.values())
