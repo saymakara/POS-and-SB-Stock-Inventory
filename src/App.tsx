@@ -3658,6 +3658,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     const created: Device[] = [];
     const updated: Device[] = [];
     const ordered: { op: 'create' | 'move'; device: Device }[] = [];
+    let reserveMoved = 0;
 
     newBatchItems.forEach((item, idx) => {
       const pos = idx + 1;
@@ -3692,6 +3693,37 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             ],
           };
           updated.push(nextDev);
+          ordered.push({ op: 'move', device: nextDev });
+          return;
+        } else if (existingDev.stage === 'BRANCH_RESERVE' && item.stage === 'CONFIGURING') {
+          // (3 Dec 2026) A unit already in Branch Reserve moves on to Under Configuring for the merchant in the file.
+          if (!(item.merchantName || '').trim() || !(item.mid || '').trim()) {
+            problems.push({ row: pos, column: 'MID', message: `Serial "${sn}" needs the Merchant_Name and MID to move to Under Configuring.` });
+            return;
+          }
+          const nextCycleNum = (existingDev.history || []).length + 1;
+          const mid = (item.mid || '').trim();
+          const nextDev: Device = {
+            ...existingDev,
+            ...onMove(existingDev, 'CONFIGURING'),
+            branchId: bCode === '100' ? existingDev.branchId : bCode,
+            branchName: bCode === '100' ? existingDev.branchName : (branchObj?.name || existingDev.branchName),
+            staff: item.staff || existingDev.staff,
+            model: item.model || existingDev.model,
+            batterySerial: item.batterySerial || existingDev.batterySerial,
+            type: item.type || existingDev.type,
+            merchantName: (item.merchantName || '').trim(),
+            mid,
+            tid: item.tid || tidFromMid(mid),
+            location: item.location || existingDev.location,
+            updatedAt: today,
+            history: [
+              `${nowTime} | Cycle #${nextCycleNum}: Under Configuring | Moved from Branch Reserve (${existingDev.branchName}) to Under Configuring for ${(item.merchantName || '').trim()} (MID ${mid}) by batch upload — Staff: ${item.staff || existingDev.staff || operatorLabel || 'HQ'}`,
+              ...(existingDev.history || []),
+            ],
+          };
+          updated.push(nextDev);
+          reserveMoved += 1;
           ordered.push({ op: 'move', device: nextDev });
           return;
         } else {
@@ -3758,7 +3790,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     setDevices((prev) => [...savedCreated, ...(updatedMap.size ? prev.map((d) => updatedMap.get(d.serial) || d) : prev)]);
 
     const summaryParts: string[] = [];
-    if (updated.length > 0) summaryParts.push(`Allocated ${updated.length} unit(s) from HQ Stock to Branch Reserve`);
+    if (updated.length - reserveMoved > 0) summaryParts.push(`Allocated ${updated.length - reserveMoved} unit(s) from HQ Stock to Branch Reserve`);
+    if (reserveMoved > 0) summaryParts.push(`Moved ${reserveMoved} unit(s) from Branch Reserve to Under Configuring`);
     if (created.length > 0) summaryParts.push(`Registered ${created.length} new serial(s)`);
     addAuditLog('Batch Stock Operation', summaryParts.join('; '));
     triggerToast(`Saved: ${summaryParts.join(' · ')}.`);

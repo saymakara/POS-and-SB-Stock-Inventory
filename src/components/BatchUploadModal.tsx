@@ -205,7 +205,9 @@ export interface StagedItem {
   isDuplicateInFile?: boolean;
   isAlreadyInDb?: boolean;
   alreadyInDbMessage?: string;
-  stockOrigin?: 'EXISTING_HQ_STOCK' | 'NEW_SERIAL';
+  stockOrigin?: 'EXISTING_HQ_STOCK' | 'EXISTING_RESERVE' | 'NEW_SERIAL';
+  /** Set when a unit already in Branch Reserve will be moved to Under Configuring (allowed, with an alert). */
+  reserveMoveNote?: string;
   /** Why this row cannot be imported (unknown branch, bad stage/date, column count…); any error halts the upload. */
   error?: string;
   cellErrors?: CsvCellValidationError[];
@@ -1177,8 +1179,10 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       const isAvailableInHqStock = inStockDev && inStockDev.stage === 'HQ_STOCK';
       const isAllocatingToBranch = item.stage === 'BRANCH_RESERVE' || (item.branchId && item.branchId !== '100');
       const isValidHqStockAllocation = isAvailableInHqStock && isAllocatingToBranch;
+      // (3 Dec 2026) A unit already in Branch Reserve may be moved on to Under Configuring: allowed, with an alert.
+      const isReserveToConfig = !!inStockDev && inStockDev.stage === 'BRANCH_RESERVE' && item.stage === 'CONFIGURING';
 
-      const inDb = existingSerials.has(key) && !isValidHqStockAllocation;
+      const inDb = existingSerials.has(key) && !isValidHqStockAllocation && !isReserveToConfig;
       const firstRowInFile = firstSeenRowBySerial.get(key);
       const inFileDup = firstRowInFile !== undefined;
       if (!inFileDup && !key.startsWith('MISSING_SN_ROW_')) {
@@ -1210,7 +1214,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
             addIssue('TID', 12, `TID "${tid}" is already used by ${owner.serial} (${STAGE_META[owner.stage]?.short || owner.stage}${owner.merchantName ? `, ${owner.merchantName}` : ''})`);
           }
         }
-        const bat = ((item.batterySerial || (isMove ? inStockDev?.batterySerial : '') || '') as string).trim().toUpperCase();
+        const bat = ((item.batterySerial || (isMove || isReserveToConfig ? inStockDev?.batterySerial : '') || '') as string).trim().toUpperCase();
         if (isRealBattery(bat)) {
           const firstBatRow = firstSeenRowByBattery.get(bat);
           if (firstBatRow !== undefined) addIssue('Battery_Serial', 4, `Battery serial "${bat}" is twice in the file (first at Row ${firstBatRow})`, 'DUPLICATE_IN_FILE');
@@ -1259,7 +1263,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       return {
         ...item,
         csvRowNumber: rowNum,
-        stockOrigin: item.stockOrigin || (isAvailableInHqStock ? 'EXISTING_HQ_STOCK' : 'NEW_SERIAL'),
+        stockOrigin: isReserveToConfig
+          ? ('EXISTING_RESERVE' as const)
+          : item.stockOrigin || (isAvailableInHqStock ? 'EXISTING_HQ_STOCK' : 'NEW_SERIAL'),
+        reserveMoveNote: isReserveToConfig && inStockDev
+          ? `Already in Branch Reserve at ${inStockDev.branchName || inStockDev.branchId}: will be moved to Under Configuring`
+          : undefined,
         isDuplicate,
         isDuplicateInFile: inFileDup,
         isAlreadyInDb: inDb,
@@ -1356,12 +1365,19 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     };
   }, [activeStagedBatch, haltingValidationIssues]);
 
+  /** Rows whose unit is already in Branch Reserve and will be moved to Under Configuring (allowed, alert only). */
+  const reserveMoveSerials = useMemo(
+    () => validItems.filter((i) => i.stockOrigin === 'EXISTING_RESERVE').map((i) => i.serial.trim().toUpperCase()),
+    [validItems]
+  );
+  const reserveMoveCount = reserveMoveSerials.length;
+
   const handleCommit = async () => {
     // Strict Pre-Validation Gate: Never ping the database if any error or duplicate exists in the batch
     if (validItems.length === 0 || isUploadHalted || isCommittingBatches) return;
 
     const candidatesToCheck = validItems
-      .filter((i) => i.stockOrigin !== 'EXISTING_HQ_STOCK')
+      .filter((i) => i.stockOrigin !== 'EXISTING_HQ_STOCK' && i.stockOrigin !== 'EXISTING_RESERVE')
       .map((i) => i.serial.trim().toUpperCase());
     if (candidatesToCheck.length > 0) {
       const serverDups = await checkExistingSerialsOnServer(candidatesToCheck);
@@ -1384,6 +1400,10 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         const dev = inventoryIndex.bySerial.get(key);
         return dev && dev.stage === 'HQ_STOCK';
       }
+      if (i.stockOrigin === 'EXISTING_RESERVE') {
+        const dev = inventoryIndex.bySerial.get(key);
+        return dev && dev.stage === 'BRANCH_RESERVE';
+      }
       return !existingSerials.has(key);
     });
     if (stillEligible.length !== validItems.length) {
@@ -1403,6 +1423,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         cellErrors: _ce,
         csvRowNumber: _r,
         stockOrigin: _so,
+        reserveMoveNote: _rmn,
         ...rest
       }) => ({
         ...rest,
@@ -2190,6 +2211,11 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                             · {activeStagedBatch.filter((i) => i.stockOrigin === 'EXISTING_HQ_STOCK').length} in HQ
                           </span>
                         )}
+                        {reserveMoveCount > 0 && (
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">
+                            · {reserveMoveCount} from reserve
+                          </span>
+                        )}
                         {activeStagedBatch.some((i) => i.stockOrigin === 'NEW_SERIAL') && (
                           <span className="text-sky-600 dark:text-sky-400 font-bold">
                             · {activeStagedBatch.filter((i) => i.stockOrigin === 'NEW_SERIAL').length} new
@@ -2286,6 +2312,20 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </span>
                     )}
                   </div>
+                  {reserveMoveCount > 0 && (
+                    <div
+                      role="alert"
+                      data-reserve-alert
+                      className="mt-2 flex items-start gap-2 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200"
+                    >
+                      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        <b>{reserveMoveCount} unit(s) already in Branch Reserve</b> will be moved to <b>Under Configuring</b> with the merchant details in this file:{' '}
+                        {reserveMoveSerials.slice(0, 5).join(', ')}
+                        {reserveMoveSerials.length > 5 ? ` and ${reserveMoveSerials.length - 5} more` : ''}.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {(previewPageCount > 1 || firstProblemPage >= 0) && (
@@ -2365,7 +2405,15 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                                   ✓ In HQ Stock
                                 </span>
                               )}
-                              {item.stockOrigin === 'NEW_SERIAL' && (
+                              {item.stockOrigin === 'EXISTING_RESERVE' && (
+                                <span
+                                  title={item.reserveMoveNote}
+                                  className="text-[9px] px-1.5 py-0.2 rounded font-sans font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25"
+                                >
+                                  ↪ From Branch Reserve
+                                </span>
+                              )}
+                              {item.stockOrigin === 'NEW_SERIAL' && !item.isAlreadyInDb && (
                                 <span className="text-[9px] px-1.5 py-0.2 rounded font-sans font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25">
                                   + New
                                 </span>
@@ -2552,14 +2600,14 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     </span>
                     {alreadyInDbCount > 0 && (
                       <span className="text-amber-700 dark:text-amber-300 font-medium ml-1">
-                        ({alreadyInDbCount} already in reserve skipped)
+                        ({alreadyInDbCount} already in stock skipped)
                       </span>
                     )}
                   </span>
                 ) : (
                   <span className="text-slate-400 text-xs">
                     0 valid serials ready for intake staging
-                    {alreadyInDbCount > 0 && ` (${alreadyInDbCount} already in reserve skipped)`}
+                    {alreadyInDbCount > 0 && ` (${alreadyInDbCount} already in stock skipped)`}
                   </span>
                 )}
               </div>
@@ -2615,6 +2663,11 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                   <p className="text-[11px] mt-0.5 opacity-90 leading-relaxed">
                     All <strong>{validItems.length} hardware items</strong> passed pre-validation. On Confirm the server checks <strong>every row again</strong> and saves <strong>all of them in one step</strong>. If any row has a problem, <strong>nothing is saved</strong> and the problems are shown on their rows.
                   </p>
+                  {reserveMoveCount > 0 && (
+                    <p data-reserve-alert className="text-[11px] mt-1.5 font-semibold leading-relaxed">
+                      Note: {reserveMoveCount} unit(s) already in Branch Reserve will be moved to Under Configuring.
+                    </p>
+                  )}
                 </div>
               </div>
 
