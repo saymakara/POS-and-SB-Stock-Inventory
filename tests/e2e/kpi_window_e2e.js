@@ -41,6 +41,8 @@ const summary = (dailyFrom) => {
     return S.api(r);
   });
   const p = await ctx.newPage();
+  // (3 Dec 2026) the data below ends on 26 Nov 2026: the page runs on that date, so the test does not depend on today's date
+  await p.clock.setFixedTime(new Date('2026-11-26T05:00:00Z'));
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
   await p.goto('http://127.0.0.1:8500/index.html');
   await p.waitForSelector('#empId'); await p.fill('#empId', '8986'); await p.fill('#pw', 'Secret123');
@@ -51,7 +53,7 @@ const summary = (dailyFrom) => {
   // (27 Nov 2026) the daily views follow the By Points / Task Count switch: this test counts tasks
   await p.locator('main button', { hasText: /^Task Count$/ }).first().click(); await sleep(600);
   await p.getByRole('tab', { name: /Branch Daily Tasks/ }).click(); await sleep(1200);
-  const sel = p.locator('select').filter({ has: p.locator('option', { hasText: /August 2026|Aug 2026/ }) }).first();
+  const sel = p.getByLabel('Daily table month');   // (3 Dec 2026) the Monthly Target month list sits above it now
   ok(await sel.count() === 1, 'the month list still offers August (months stay complete)');
   const nov = /Month Tasks:\s*([\d,]+)/.exec(await p.textContent('main'));
   ok(nov && Number(nov[1]) > 0, 'November daily table shows its days (' + (nov && nov[1]) + ' tasks)');

@@ -71,6 +71,8 @@ async function signIn(b, emp, pw) {
   return { ctx, p, errs };
 }
 const side = (p) => p.locator('aside, nav');
+// (3 Dec 2026) the Credit Card page opens as a Board; these checks use the Table view
+const ccTable = async (p) => { const t = p.getByRole('tab', { name: 'Table', exact: true }); if (await t.count()) { await t.first().click(); await sleep(1500); } };
 const openPage = async (p, label) => {
   if (!(await side(p).getByText(label, { exact: true }).first().isVisible().catch(() => false))) { await side(p).getByText('Merchant App Review', { exact: true }).first().click().catch(() => {}); await sleep(500); }
   await side(p).getByText(label, { exact: true }).first().click(); await sleep(1800);
@@ -132,7 +134,7 @@ async function confirmDelete(p, reason) {
   last = calls[calls.length - 1];
   ok(last.source === 'KHQR' && JSON.stringify(last.ids) === JSON.stringify([8000]) && qrs.length === 2, 'KHQR: deleted 1 entry');
   // Credit Card
-  await openPage(p, 'Credit Card');
+  await openPage(p, 'Credit Card'); await ccTable(p);
   await mouseClick(p.getByLabel('Select CC-20261104-0002'));
   ok(/1 Selected/.test(await p.textContent('main')), 'Credit Card: a real mouse click ticks the box');
   await p.getByRole('button', { name: /Delete 1 permanently/ }).click();
@@ -191,7 +193,7 @@ async function confirmDelete(p, reason) {
     await topen('KHQR');
     await tp.getByLabel('Select QR-20261104-000100').tap(); await sleep(300);
     ok(await tp.getByLabel('Select QR-20261104-000100').getAttribute('aria-pressed') === 'true', 'tablet: tapping the KHQR box ticks it');
-    await topen('Credit Card');
+    await topen('Credit Card'); { const t = tp.getByRole('tab', { name: 'Table', exact: true }); if (await t.count()) { await t.first().tap(); await sleep(1500); } }
     await tp.getByLabel('Select CC-20261104-0001').tap(); await sleep(300);
     ok(await tp.getByLabel('Select CC-20261104-0001').getAttribute('aria-pressed') === 'true', 'tablet: tapping the Credit Card box ticks it');
     ok(terrs.length === 0, 'tablet: no page errors ' + terrs.join(' | '));
@@ -206,7 +208,7 @@ async function confirmDelete(p, reason) {
   ok(await p.getByLabel(/^Select REG-/).count() === 0 && await p.getByLabel('Select this page').count() === 0, 'Admin: no tick boxes on Merchant Visit');
   await openPage(p, 'KHQR');
   ok(await p.getByLabel(/^Select QR-/).count() === 0, 'Admin: no tick boxes on KHQR');
-  await openPage(p, 'Credit Card');
+  await openPage(p, 'Credit Card'); await ccTable(p);
   ok(await p.getByLabel(/^Select CC-/).count() === 0, 'Admin: no tick boxes on Credit Card');
   await openPage(p, 'POS Terminal');
   await p.locator("main button").filter({ hasText: /^\s*All\s*\(?[\d,]+\)?\s*$/ }).first().click(); await sleep(1200);

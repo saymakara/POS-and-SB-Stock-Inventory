@@ -6814,6 +6814,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                   <select
+                    aria-label="Daily table month"
                     value={dailyMatrixMonth}
                     onChange={(e) => { const v = e.target.value; startMatrixTransition(() => setDailyMatrixMonth(v)); }}
                     className="bg-transparent text-xs font-normal text-slate-800 outline-none px-1.5 py-0.5 cursor-pointer"
