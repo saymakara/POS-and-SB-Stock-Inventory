@@ -330,7 +330,7 @@ export const KhqrReviewTab: React.FC<Props> = ({ role, branches, triggerToast })
             <BigKpiCard
               label="Failed Attempt"
               value={summary?.attempts}
-              sub="Submit tapped with a wrong-MID QR · blocked"
+              sub="Wrong-MID submit · blocked"
               icon={AlertTriangle}
               accentColor="rose"
               onClick={() => {

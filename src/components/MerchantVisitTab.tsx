@@ -214,7 +214,17 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
           </div>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-6 pt-6 border-t border-slate-200/90">
-            <Kpi icon={ClipboardList} label="Visits" value={summary?.total} sub={top.length ? top.map((a) => `${a.activity} ${a.n.toLocaleString()}`).join(' · ') : PERIOD_LABEL[period]} />
+            <Kpi
+              icon={ClipboardList}
+              label="Visits"
+              value={summary?.total}
+              sub={
+                top.length
+                  ? `${top[0].activity} (${top[0].n.toLocaleString()})${(summary?.byActivity?.length || 0) > 1 ? ` · +${summary!.byActivity.length - 1} more` : ''}`
+                  : PERIOD_LABEL[period]
+              }
+              subTitle={top.length ? top.map((a) => `${a.activity} ${a.n.toLocaleString()}`).join(' · ') : PERIOD_LABEL[period]}
+            />
             <Kpi icon={Users} label="Staff" value={summary?.staff} sub="sent at least one visit" />
             <Kpi icon={Building2} label="Branches" value={summary?.branches}
               sub={summary && summary.noBranch ? `${summary.noBranch.toLocaleString()} visit(s) without a matched branch` : 'with visits'} />
@@ -405,13 +415,13 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
   );
 };
 
-const Kpi: React.FC<{ icon: React.ElementType; label: string; value: number | undefined; sub: string }> = ({ icon: Icon, label, value, sub }) => (
+const Kpi: React.FC<{ icon: React.ElementType; label: string; value: number | undefined; sub: string; subTitle?: string }> = ({ icon: Icon, label, value, sub, subTitle }) => (
   <div className="rounded-2xl bg-white border border-slate-200/90 px-4 py-3.5 shadow-2xs min-w-0">
     <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide">
       <Icon className="w-4 h-4 text-[#2d6a4f]" aria-hidden />{label}
     </div>
     <div className="mt-1.5 text-2xl font-bold tabular-nums text-slate-700">{value === undefined ? '—' : value.toLocaleString()}</div>
-    <div className="mt-0.5 text-xs text-slate-500 truncate" title={sub}>{sub}</div>
+    <div className="mt-0.5 text-xs text-slate-500 truncate" title={subTitle ?? sub}>{sub}</div>
   </div>
 );
 

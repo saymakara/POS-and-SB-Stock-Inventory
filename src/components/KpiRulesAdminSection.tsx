@@ -17,7 +17,6 @@ import {
   CreditCard,
   Layers,
   Trash2,
-  Users,
   ClipboardList,
   AlertTriangle,
   X,
@@ -503,7 +502,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       {isAdmin && <KpiEventSettingsCard toast={toast} />}
 
       {/* (03 Dec 2026) Phnom Penh | Regional: the targets and the KPI Point Matrix below show one region at a time */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-2xs" data-kpi-settings-region>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-2xs" data-kpi-settings-region>
         <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
           <MapPin className="w-4 h-4 text-[#1e5b88]" aria-hidden />
           <span>KPI settings for</span>
@@ -527,13 +526,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             );
           })}
         </div>
-        <p className="w-full sm:w-auto text-[11.5px] text-slate-500">
-          {isReg
-            ? (regGrades
-              ? 'Regional staff: grade targets and points below. An empty point box = the same as Phnom Penh.'
-              : 'Regional staff: targets and points below. An empty box = the same as Phnom Penh.')
-            : 'Phnom Penh staff: targets and points below. Work days and holidays apply to both.'}
-        </p>
       </div>
 
       {/* ───────────── 2. KPI Target Points, Work Days & Holiday Settings ───────────── */}
@@ -872,31 +864,10 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             <span>
               Individual Target: Daily (<strong>{shownDaily} pts</strong>) × {effectiveWorkDays} work days = <strong className="text-slate-800">{Math.round(shownDaily * effectiveWorkDays)} pts/mo</strong>
             </span>
-            <span>
-              Branch Target: Dynamically multiplies Individual Target by the number of staff in each branch (Benchmark 5 staff: <strong className="text-slate-800">{Math.round(shownDaily * effectiveWorkDays * 5)} pts/mo</strong>)
-            </span>
           </div>
           )}
           </div>
       </section>
-
-      {/* (28 Nov 2026) Management Level and Team leads are set in the Staff Directory (Edit a staff member) */}
-      <div
-        className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-2xs text-xs text-slate-600"
-        data-kpi-roles-moved
-      >
-        <span
-          className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 text-[#1e5b88] flex items-center justify-center shrink-0"
-          aria-hidden
-        >
-          <Users className="w-3.5 h-3.5" />
-        </span>
-        <p className="leading-relaxed">
-          Management Level (0 target) and Team leads (Team KPI in the Merchant Visit app) are set in{' '}
-          <strong className="font-semibold text-slate-800">Staff Directory</strong>: open a staff member and use{' '}
-          <em className="not-italic font-medium text-slate-700">KPI role</em>.
-        </p>
-      </div>
 
       {/* ───────────── 4. KPI Point Matrix ───────────── */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden" aria-label="KPI Point Matrix">

@@ -328,17 +328,7 @@ export const MvStaffSection: React.FC<{
           <div className={`${CAPSULE_TRACK_COMPACT_CLS} flex-wrap text-[11.5px]`} role="tablist" aria-label="Show Regional staff by KPI grade">
             {(['ALL', ...KPI_GRADE_IDS, 'NONE'] as const).map((k) => {
               const on = gradeShow === k;
-              const label = k === 'ALL' ? 'All' : k === 'NONE' ? 'Default' : `${k} · ${gradeName(k)}`;
-              const dotCls =
-                k === 'ALL'
-                  ? 'bg-[#004e75]'
-                  : k === 'A'
-                  ? 'bg-emerald-500'
-                  : k === 'B'
-                  ? 'bg-sky-500'
-                  : k === 'C'
-                  ? 'bg-amber-500'
-                  : 'bg-slate-400';
+              const label = k === 'ALL' ? 'All' : k === 'NONE' ? 'Default' : gradeName(k);
               return (
                 <button
                   key={k}
@@ -360,7 +350,6 @@ export const MvStaffSection: React.FC<{
                       transition={SPRING_TAB_PILL}
                     />
                   )}
-                  <span className={`relative z-10 w-2 h-2 rounded-full shrink-0 ${dotCls}`} aria-hidden />
                   <span className="relative z-10">{label}</span>
                   <span
                     className={`relative z-10 font-figure tabular-nums text-[10px] px-1.5 py-0.2 rounded-full transition-colors ${

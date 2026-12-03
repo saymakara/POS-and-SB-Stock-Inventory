@@ -2082,6 +2082,21 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
     [branches, users, ppScopedDevices, mvStaffList]
   );
 
+  // All connected branch codes (Phnom Penh + Regional from branches directory and live Merchant Visit staff)
+  const connectedBranchCount = useMemo(() => {
+    const ids = new Set<string>();
+    branches.forEach((b) => {
+      const id = String(b.code || b.id || '').trim();
+      if (id && id !== 'UNASSIGNED') ids.add(id);
+    });
+    (mvStaffList || []).forEach((m) => {
+      if (!m.active || !m.inSheet) return;
+      const id = String(m.branchId || '').trim();
+      if (id && id !== 'UNASSIGNED') ids.add(id);
+    });
+    return ids.size || controlledBranches.length;
+  }, [branches, mvStaffList, controlledBranches.length]);
+
   // Branch Codes: the staff of each branch = Phnom Penh Merchant Visit Staff (accounts only when that list is not loaded)
   const ppBranchStaff = useMemo<User[]>(() => {
     const live = (mvStaffList || []).filter((m) => m.active && m.inSheet && m.region === 'Phnom Penh');
@@ -5460,9 +5475,12 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
               Copyright © In-Store Management Portal 2026
             </div>
             <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500" />
-                {controlledBranches.length} Branch Codes Connected
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={`${controlledBranches.length} Phnom Penh · ${Math.max(0, connectedBranchCount - controlledBranches.length)} Regional`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {connectedBranchCount} Branch Codes Connected
               </span>
               {!isSupabaseConfigured && (
                 <>

@@ -5124,14 +5124,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-start sm:justify-end w-full sm:w-auto">
-              <span
-                className="inline-flex items-center gap-1.5 text-xs rounded-xl border border-slate-200/90 bg-slate-100/80 px-2.5 py-1.5 text-slate-700 font-medium whitespace-nowrap"
-                title="Active staff of the Staff Directory and the Merchant Visit app (Staff Directory → Merchant Visit Staff)"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#155484] shrink-0" aria-hidden />
-                <span>{regionView === 'ALL' ? 'Phnom Penh + Regional' : regionView === 'PP' ? 'Phnom Penh' : regionView === 'SS' ? 'Special Shift' : 'Regional'} · Staff Directory</span>
-              </span>
-
               <select
                 aria-label="Branch filter"
                 value={branchFilter}
