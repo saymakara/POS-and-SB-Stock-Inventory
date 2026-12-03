@@ -34,7 +34,7 @@ import { newRecordId } from './utils/ids';
 import { canMove, moveError, statusOf, onMove } from './utils/stages';
 import { csvFile } from './utils/csv';
 import { deduplicateStaffList, normalizeStaffName, getStaffAliases } from './utils/staffUtils';
-import { fetchMvStaff, getCachedMvStaff } from './services/mvStaffService';
+import { fetchMvStaff, getCachedMvStaff, useMvStaff } from './services/mvStaffService';
 import { buildPpDirectoryScope, getControlledBranches, isPhnomPenhBranch, isUserInPhnomPenh } from './utils/fieldScope';
 import { tidFromMid } from './utils/tid';
 import { SaveGuard, throttled, watchNewVersion } from './utils/saveGuard';
@@ -82,7 +82,7 @@ import {
   SIM_BTN_PRIMARY_CLS,
 } from './components/RightDrawerShell';
 import { isSupabaseConfigured } from './lib/supabase';
-import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
+import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, deleteHistoricalMerchantsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
 import { onPortalSync, emitPortalSync, type SyncDomain } from './utils/portalSync';
 import { signOutEverywhere, clearLocalCaches } from './components/AuthGate';
 import {
@@ -2014,9 +2014,13 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   const [cachedStaffList, setCachedStaffList] = useState<StaffAccount[] | null>(() => getCachedStaff());
   useEffect(() => onStaffList(setCachedStaffList), []);
 
+  // (3 Dec 2026) Merchant Visit Staff is the staff list: its Phnom Penh staff decide which branches and which stock count
+  // (portal accounts only add to it - most field staff no longer have one)
+  const mvStaffData = useMvStaff();
+  const mvStaffList = mvStaffData?.staff;
   const ppDirectoryScope = useMemo(
-    () => buildPpDirectoryScope(branches, users, cachedStaffList),
-    [branches, users, cachedStaffList]
+    () => buildPpDirectoryScope(branches, users, cachedStaffList, { mvStaff: mvStaffList }),
+    [branches, users, cachedStaffList, mvStaffList]
   );
 
   const { ppScopedDevices, excludedDeviceSerials } = useMemo(() => {
@@ -2074,9 +2078,31 @@ export function App({ profile }: { profile?: AppProfile | null } = {}) {
   );
 
   const controlledBranches = useMemo(
-    () => getControlledBranches(branches, users, ppScopedDevices),
-    [branches, users, ppScopedDevices]
+    () => getControlledBranches(branches, users, ppScopedDevices, mvStaffList),
+    [branches, users, ppScopedDevices, mvStaffList]
   );
+
+  // Branch Codes: the staff of each branch = Phnom Penh Merchant Visit Staff (accounts only when that list is not loaded)
+  const ppBranchStaff = useMemo<User[]>(() => {
+    const live = (mvStaffList || []).filter((m) => m.active && m.inSheet && m.region === 'Phnom Penh');
+    if (!live.length) return ppActiveUsers;
+    const bn = new Map(branches.map((b) => [String(b.id), b.name]));
+    return live.map((m) => ({
+      uid: `mv:${m.staffId}`,
+      empId: m.staffId,
+      name: m.name,
+      label: m.name,
+      accessRole: 'BRANCH' as UserRole,
+      branchId: m.branchId,
+      branchName: bn.get(m.branchId) || m.branchText,
+      position: m.manager ? 'Manager' : m.zoneLead ? 'Zone Lead' : 'Merchant Support',
+      contact: '',
+      status: 'Operating' as UserStatus,
+      updatedAt: m.updatedAt,
+      location: 'Phnom Penh',
+      telegramUsername: m.telegram || undefined,
+    }));
+  }, [mvStaffList, ppActiveUsers, branches]);
 
   const useRawServerSummary = Boolean(serverStageSummary) && devices.length === 0;
 
@@ -3632,6 +3658,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     const created: Device[] = [];
     const updated: Device[] = [];
     const ordered: { op: 'create' | 'move'; device: Device }[] = [];
+    let reserveMoved = 0;
 
     newBatchItems.forEach((item, idx) => {
       const pos = idx + 1;
@@ -3666,6 +3693,37 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
             ],
           };
           updated.push(nextDev);
+          ordered.push({ op: 'move', device: nextDev });
+          return;
+        } else if (existingDev.stage === 'BRANCH_RESERVE' && item.stage === 'CONFIGURING') {
+          // (3 Dec 2026) A unit already in Branch Reserve moves on to Under Configuring for the merchant in the file.
+          if (!(item.merchantName || '').trim() || !(item.mid || '').trim()) {
+            problems.push({ row: pos, column: 'MID', message: `Serial "${sn}" needs the Merchant_Name and MID to move to Under Configuring.` });
+            return;
+          }
+          const nextCycleNum = (existingDev.history || []).length + 1;
+          const mid = (item.mid || '').trim();
+          const nextDev: Device = {
+            ...existingDev,
+            ...onMove(existingDev, 'CONFIGURING'),
+            branchId: bCode === '100' ? existingDev.branchId : bCode,
+            branchName: bCode === '100' ? existingDev.branchName : (branchObj?.name || existingDev.branchName),
+            staff: item.staff || existingDev.staff,
+            model: item.model || existingDev.model,
+            batterySerial: item.batterySerial || existingDev.batterySerial,
+            type: item.type || existingDev.type,
+            merchantName: (item.merchantName || '').trim(),
+            mid,
+            tid: item.tid || tidFromMid(mid),
+            location: item.location || existingDev.location,
+            updatedAt: today,
+            history: [
+              `${nowTime} | Cycle #${nextCycleNum}: Under Configuring | Moved from Branch Reserve (${existingDev.branchName}) to Under Configuring for ${(item.merchantName || '').trim()} (MID ${mid}) by batch upload — Staff: ${item.staff || existingDev.staff || operatorLabel || 'HQ'}`,
+              ...(existingDev.history || []),
+            ],
+          };
+          updated.push(nextDev);
+          reserveMoved += 1;
           ordered.push({ op: 'move', device: nextDev });
           return;
         } else {
@@ -3732,7 +3790,8 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     setDevices((prev) => [...savedCreated, ...(updatedMap.size ? prev.map((d) => updatedMap.get(d.serial) || d) : prev)]);
 
     const summaryParts: string[] = [];
-    if (updated.length > 0) summaryParts.push(`Allocated ${updated.length} unit(s) from HQ Stock to Branch Reserve`);
+    if (updated.length - reserveMoved > 0) summaryParts.push(`Allocated ${updated.length - reserveMoved} unit(s) from HQ Stock to Branch Reserve`);
+    if (reserveMoved > 0) summaryParts.push(`Moved ${reserveMoved} unit(s) from Branch Reserve to Under Configuring`);
     if (created.length > 0) summaryParts.push(`Registered ${created.length} new serial(s)`);
     addAuditLog('Batch Stock Operation', summaryParts.join('; '));
     triggerToast(`Saved: ${summaryParts.join(' · ')}.`);
@@ -3884,6 +3943,28 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
       emitPortalSync(['requisitions'], { broadcast: true, skipInvalidate: true });
       triggerToast(r.deleted ? `Request ${reqId} deleted.` : `Request ${reqId} was already deleted.`);
     }).catch((e) => triggerToast(e instanceof Error ? e.message : String(e)));
+  };
+
+  // (3 Dec 2026) Super Admin: delete Merchant History records
+  const handleDeleteHistory = async (recs: HistoricalMerchantRecord[], reason: string): Promise<boolean> => {
+    if (role !== 'SUPER_ADMIN') { triggerToast('Only a Super Admin can delete Merchant History records.'); return false; }
+    const ids = new Set(recs.map((r) => r.recordId));
+    if (!isSupabaseConfigured) {
+      setHistoricalMerchants((prev) => prev.filter((h) => !ids.has(h.recordId)));
+      triggerToast(`${ids.size} Merchant History record(s) deleted.`);
+      return true;
+    }
+    try {
+      const gone = new Set(await deleteHistoricalMerchantsOnServer(recs, reason, operatorLabel || ''));
+      gone.forEach((id) => syncedHist.current.add(id));                  // never sent back to the server
+      setHistoricalMerchants((prev) => prev.filter((h) => !gone.has(h.recordId)));
+      const missed = recs.length - gone.size;
+      triggerToast(`${gone.size} Merchant History record(s) deleted.${missed > 0 ? ` ${missed} could not be deleted.` : ''}`);
+      return true;
+    } catch (e) {
+      triggerToast(e instanceof Error ? e.message : String(e));
+      return false;
+    }
   };
 
   const handleConfirmFulfillment = (selectedSerials: string[]) => {
@@ -4911,6 +4992,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
 
                   {shownTab === 'merchant_history' && (
                     <MerchantHistoryTab
+                      onDeleteRecords={handleDeleteHistory}
                       records={ppScopedHistory}
                       branches={controlledBranches}
                       role={role}
@@ -5117,7 +5199,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     <BranchesTab
                       branches={controlledBranches}
                       devices={ppScopedDevices}
-                      users={ppActiveUsers}
+                      users={ppBranchStaff}
                       role={role}
                       theme={theme}
                       activeBranchId={selectedBranch}
@@ -5407,6 +5489,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                 activeBranchId={selectedBranch}
                 theme={theme}
                 operatorLabel={operatorLabel}
+                deviceKind={productType}
               />
             </Suspense>
           )}

@@ -19,7 +19,6 @@ import {
   Copy,
   ChevronDown,
   ChevronUp,
-  Building2,
   Layers,
   FileText,
   Ban,
@@ -206,7 +205,9 @@ export interface StagedItem {
   isDuplicateInFile?: boolean;
   isAlreadyInDb?: boolean;
   alreadyInDbMessage?: string;
-  stockOrigin?: 'EXISTING_HQ_STOCK' | 'NEW_SERIAL';
+  stockOrigin?: 'EXISTING_HQ_STOCK' | 'EXISTING_RESERVE' | 'NEW_SERIAL';
+  /** Set when a unit already in Branch Reserve will be moved to Under Configuring (allowed, with an alert). */
+  reserveMoveNote?: string;
   /** Why this row cannot be imported (unknown branch, bad stage/date, column count…); any error halts the upload. */
   error?: string;
   cellErrors?: CsvCellValidationError[];
@@ -224,6 +225,8 @@ interface BatchUploadModalProps {
   theme?: ThemeMode;
   /** Signed-in operator's name/label, recorded as the person who stocked the units in. */
   operatorLabel?: string;
+  /** (3 Dec 2026) The stock page the upload was opened from: only this hardware type is accepted (null = both). */
+  deviceKind?: 'POS Terminal' | 'Sound Box' | null;
 }
 
 // Normalize column header for robust matching
@@ -280,55 +283,6 @@ const isDate = (v: string) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 };
 
-/** A branch picker you can type into: matches the code or any part of the name. */
-const BranchSearch: React.FC<{
-  value: string;
-  branches: Branch[];
-  inputClass: string;
-  onChange: (id: string) => void;
-}> = ({ value, branches, inputClass, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const current = branches.find((b) => b.id === value);
-  const label = current ? `${current.id} · ${current.name}` : '';
-  const list = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return branches.filter((b) => !t || b.id.toLowerCase().includes(t) || b.name.toLowerCase().includes(t)).slice(0, 60);
-  }, [branches, q]);
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        role="combobox"
-        aria-expanded={open}
-        aria-label="Fallback branch"
-        value={open ? q : label}
-        placeholder="Search branch code or name…"
-        onFocus={() => { setQ(''); setOpen(true); }}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && list[0]) { e.preventDefault(); onChange(list[0].id); setOpen(false); (e.target as HTMLInputElement).blur(); }
-          if (e.key === 'Escape') { setOpen(false); (e.target as HTMLInputElement).blur(); }
-        }}
-        className={`w-full rounded-xl px-3 py-1.5 text-xs font-semibold border transition ${inputClass}`}
-      />
-      {open && (
-        <ul role="listbox" className="absolute z-30 mt-1 w-full max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg py-1 text-xs">
-          {list.length === 0 && <li className="px-3 py-2 text-slate-500">No branch matches.</li>}
-          {list.map((b) => (
-            <li key={b.id} role="option" aria-selected={b.id === value}
-              onMouseDown={(e) => { e.preventDefault(); onChange(b.id); setOpen(false); }}
-              className={`px-3 py-1.5 cursor-pointer hover:bg-slate-100 ${b.id === value ? 'bg-sky-50 font-semibold' : ''}`}>
-              <span className="font-mono">{b.id}</span> · {b.name}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-};
-
 export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   isOpen,
   onClose,
@@ -338,7 +292,11 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   onCommitBatch,
   theme = 'light',
   operatorLabel = '',
+  deviceKind = null,
 }) => {
+  const kindLabel = deviceKind || 'Hardware';
+  const showPos = deviceKind !== 'Sound Box';
+  const showSb = deviceKind !== 'POS Terminal';
   const directoryUsers: User[] = useMemo(() => {
     if (users && users.length > 0) return users;
     try {
@@ -744,7 +702,17 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
           `Invalid Product_Type "${rawTypeStr}" (must be "POS Terminal" or "Sound Box")`
         );
       }
-      const itemType: 'POS Terminal' | 'Sound Box' = strictType || (serial.startsWith('SB') ? 'Sound Box' : 'POS Terminal');
+      const itemType: 'POS Terminal' | 'Sound Box' = rawTypeStr
+        ? strictType || (serial.startsWith('SB') ? 'Sound Box' : 'POS Terminal')
+        : deviceKind || strictType || 'POS Terminal';
+      if (deviceKind && rawTypeStr && strictType && strictType !== deviceKind) {
+        addErr(
+          colNumber('type', 3),
+          colLabel('type', 'Product_Type'),
+          'INVALID_TYPE',
+          `This row is a ${strictType}. This upload is for ${deviceKind} only: upload ${strictType} serials from the ${strictType} page`
+        );
+      }
       const isPos = itemType === 'POS Terminal';
       const rawModel = isPos ? cell(row, 'model') || posModel : 'Q161 Pro';
       const rawBattery = cell(row, 'batterySerial');
@@ -1033,12 +1001,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       });
     };
 
-    parseLinesForType(posPasteText, 'POS Terminal', posModel);
-    parseLinesForType(sbPasteText, 'Sound Box', sbModel);
+    if (showPos) parseLinesForType(posPasteText, 'POS Terminal', posModel);
+    if (showSb) parseLinesForType(sbPasteText, 'Sound Box', sbModel);
 
     return parsed;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [posPasteText, sbPasteText, posModel, sbModel, defaultBranch, defaultStage, defaultBranchId, defaultStaff, branches, staffLabel, inventoryIndex, directoryUsers]);
+  }, [posPasteText, sbPasteText, posModel, sbModel, defaultBranch, defaultStage, defaultBranchId, defaultStaff, branches, staffLabel, inventoryIndex, directoryUsers, showPos, showSb]);
 
   const processCsvFile = (file: File) => {
     const sizeKb = (file.size / 1024).toFixed(1);
@@ -1148,13 +1116,13 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     const schema = CYCLE_SCHEMAS[cycle] || CYCLE_SCHEMAS.HQ_STOCK;
     const rows = [
       schema.columns.map((c) => c.label),
-      ...schema.sampleRows,
+      ...(deviceKind ? schema.sampleRows.filter((r) => r[1] === deviceKind) : schema.sampleRows),
     ];
     const blob = csvFile(rows);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = schema.filename;
+    link.download = deviceKind ? schema.filename.replace(/^template_/, deviceKind === 'Sound Box' ? 'template_sound_box_' : 'template_pos_terminal_') : schema.filename;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1211,8 +1179,10 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       const isAvailableInHqStock = inStockDev && inStockDev.stage === 'HQ_STOCK';
       const isAllocatingToBranch = item.stage === 'BRANCH_RESERVE' || (item.branchId && item.branchId !== '100');
       const isValidHqStockAllocation = isAvailableInHqStock && isAllocatingToBranch;
+      // (3 Dec 2026) A unit already in Branch Reserve may be moved on to Under Configuring: allowed, with an alert.
+      const isReserveToConfig = !!inStockDev && inStockDev.stage === 'BRANCH_RESERVE' && item.stage === 'CONFIGURING';
 
-      const inDb = existingSerials.has(key) && !isValidHqStockAllocation;
+      const inDb = existingSerials.has(key) && !isValidHqStockAllocation && !isReserveToConfig;
       const firstRowInFile = firstSeenRowBySerial.get(key);
       const inFileDup = firstRowInFile !== undefined;
       if (!inFileDup && !key.startsWith('MISSING_SN_ROW_')) {
@@ -1244,7 +1214,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
             addIssue('TID', 12, `TID "${tid}" is already used by ${owner.serial} (${STAGE_META[owner.stage]?.short || owner.stage}${owner.merchantName ? `, ${owner.merchantName}` : ''})`);
           }
         }
-        const bat = ((item.batterySerial || (isMove ? inStockDev?.batterySerial : '') || '') as string).trim().toUpperCase();
+        const bat = ((item.batterySerial || (isMove || isReserveToConfig ? inStockDev?.batterySerial : '') || '') as string).trim().toUpperCase();
         if (isRealBattery(bat)) {
           const firstBatRow = firstSeenRowByBattery.get(bat);
           if (firstBatRow !== undefined) addIssue('Battery_Serial', 4, `Battery serial "${bat}" is twice in the file (first at Row ${firstBatRow})`, 'DUPLICATE_IN_FILE');
@@ -1293,7 +1263,12 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
       return {
         ...item,
         csvRowNumber: rowNum,
-        stockOrigin: item.stockOrigin || (isAvailableInHqStock ? 'EXISTING_HQ_STOCK' : 'NEW_SERIAL'),
+        stockOrigin: isReserveToConfig
+          ? ('EXISTING_RESERVE' as const)
+          : item.stockOrigin || (isAvailableInHqStock ? 'EXISTING_HQ_STOCK' : 'NEW_SERIAL'),
+        reserveMoveNote: isReserveToConfig && inStockDev
+          ? `Already in Branch Reserve at ${inStockDev.branchName || inStockDev.branchId}: will be moved to Under Configuring`
+          : undefined,
         isDuplicate,
         isDuplicateInFile: inFileDup,
         isAlreadyInDb: inDb,
@@ -1390,12 +1365,19 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
     };
   }, [activeStagedBatch, haltingValidationIssues]);
 
+  /** Rows whose unit is already in Branch Reserve and will be moved to Under Configuring (allowed, alert only). */
+  const reserveMoveSerials = useMemo(
+    () => validItems.filter((i) => i.stockOrigin === 'EXISTING_RESERVE').map((i) => i.serial.trim().toUpperCase()),
+    [validItems]
+  );
+  const reserveMoveCount = reserveMoveSerials.length;
+
   const handleCommit = async () => {
     // Strict Pre-Validation Gate: Never ping the database if any error or duplicate exists in the batch
     if (validItems.length === 0 || isUploadHalted || isCommittingBatches) return;
 
     const candidatesToCheck = validItems
-      .filter((i) => i.stockOrigin !== 'EXISTING_HQ_STOCK')
+      .filter((i) => i.stockOrigin !== 'EXISTING_HQ_STOCK' && i.stockOrigin !== 'EXISTING_RESERVE')
       .map((i) => i.serial.trim().toUpperCase());
     if (candidatesToCheck.length > 0) {
       const serverDups = await checkExistingSerialsOnServer(candidatesToCheck);
@@ -1418,6 +1400,10 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         const dev = inventoryIndex.bySerial.get(key);
         return dev && dev.stage === 'HQ_STOCK';
       }
+      if (i.stockOrigin === 'EXISTING_RESERVE') {
+        const dev = inventoryIndex.bySerial.get(key);
+        return dev && dev.stage === 'BRANCH_RESERVE';
+      }
       return !existingSerials.has(key);
     });
     if (stillEligible.length !== validItems.length) {
@@ -1437,6 +1423,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
         cellErrors: _ce,
         csvRowNumber: _r,
         stockOrigin: _so,
+        reserveMoveNote: _rmn,
         ...rest
       }) => ({
         ...rest,
@@ -1537,14 +1524,22 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-base font-bold text-white tracking-tight truncate">
-                    Batch Hardware Stock Intake
+                    Batch {kindLabel} Stock Intake
                   </h3>
+                  {deviceKind && (
+                    <span data-batch-kind={deviceKind} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${deviceKind === 'Sound Box' ? 'bg-[#a2a5e0]/25 text-white' : 'bg-[#5cc8ff]/20 text-white'}`}>
+                      {deviceKind === 'Sound Box' ? <Volume2 className="w-3 h-3" /> : <Cpu className="w-3 h-3" />}
+                      {deviceKind} only
+                    </span>
+                  )}
                   <span className={SIM_HEADER_TAG_CLS}>
                     {method === 'tableCsv' ? 'Table CSV Import' : 'By Hardware Type'}
                   </span>
                 </div>
                 <p className="text-[11.5px] text-slate-300 mt-0.5 truncate">
-                  Every row checked before upload and again on the server · saved all at once or not at all
+                  {deviceKind
+                    ? `${deviceKind} serials only`
+                    : 'POS Terminal and Sound Box serials'}
                 </p>
               </div>
             </div>
@@ -1586,10 +1581,6 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-100 dark:bg-slate-800/60 px-2.5 py-1 rounded-full border border-slate-200/80 dark:border-slate-700/60">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Client-Side Pre-Validation Active</span>
-          </div>
         </div>
 
         {batchStep === 'INPUT' ? (
@@ -1641,19 +1632,23 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     />
                   )}
                   <Layers className="w-3.5 h-3.5 relative z-10 text-indigo-500" />
-                  <span className="relative z-10">Method B: By Hardware Type</span>
+                  <span className="relative z-10">{deviceKind ? `Method B: Paste ${deviceKind} Serials` : 'Method B: By Hardware Type'}</span>
                 </button>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
+                {showPos && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#184e77]/10 dark:bg-[#184e77]/30 border border-[#184e77]/20 dark:border-[#184e77]/40 text-[#184e77] dark:text-[#5cc8ff] font-mono font-bold text-[11px]">
                   <Cpu className="w-3 h-3 text-[#184e77] dark:text-[#5cc8ff]" />
                   <span>{validPosCount} POS</span>
                 </span>
+                )}
+                {showSb && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4F518C]/10 dark:bg-[#4F518C]/30 border border-[#4F518C]/20 dark:border-[#4F518C]/40 text-[#4F518C] dark:text-[#a2a5e0] font-mono font-bold text-[11px]">
                   <Volume2 className="w-3 h-3 text-[#4F518C] dark:text-[#a2a5e0]" />
                   <span>{validSbCount} Sound Box</span>
                 </span>
+                )}
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 font-mono font-bold text-[11px]">
                   <span>Total: {validItems.length}</span>
                 </span>
@@ -1700,108 +1695,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                 </div>
               )}
 
-              {/* Target Fallback Stock Location & Stage Bar */}
-              <div
-                className={`p-4 rounded-2xl border transition-all ${
-                  isLight
-                    ? 'bg-white/90 border-slate-200/90 shadow-2xs'
-                    : 'bg-slate-900/70 border-slate-800 shadow-2xs'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="p-1.5 rounded-lg bg-[#155484]/10 dark:bg-sky-400/10 text-[#155484] dark:text-sky-300">
-                      <Building2 className="w-3.5 h-3.5" />
-                    </span>
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        Default Target Location &amp; Stage
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-normal ml-2 hidden sm:inline">
-                        Applied automatically when omitted in CSV rows
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/60">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                    <span className="font-semibold">{activeCycleSchema.name}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Fallback Branch
-                    </label>
-                    <BranchSearch
-                      value={defaultBranchId}
-                      branches={branches}
-                      inputClass={inputClass}
-                      onChange={(nextId) => {
-                        setDefaultBranchId(nextId);
-                        setDefaultStage(nextId === '100' ? 'HQ_STOCK' : 'BRANCH_RESERVE');
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Fallback Lifecycle Stage
-                    </label>
-                    <select
-                      value={defaultStage}
-                      onChange={(e) =>
-                        handleSelectStage(e.target.value as LifecycleStage)
-                      }
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-normal border transition ${inputClass}`}
-                    >
-                      <option value="HQ_STOCK">Admin HQ Stock (Branch Code 100)</option>
-                      <option value="BRANCH_RESERVE">Branch Reserve (Stock-In / Allocation)</option>
-                      <option value="CONFIGURING">Under Configuring (Merchant Setup)</option>
-                      <option value="COMPLETE">Installed Live (Active Store)</option>
-                      <option value="LOST">Device Lost / Missing</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Assigned Receiving Staff
-                      </label>
-                      {defaultStage === 'BRANCH_RESERVE' && (
-                        <span className="text-[9px] font-bold text-rose-500 bg-rose-500/10 px-1 rounded">
-                          REQUIRED
-                        </span>
-                      )}
-                    </div>
-                    <select
-                      value={defaultStaff}
-                      onChange={(e) => setDefaultStaff(e.target.value)}
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-normal border transition ${inputClass}`}
-                    >
-                      <option value="">-- Select Receiving Staff --</option>
-                      {branchStaffOptions.map((s: any) => (
-                        <option key={s.uid || s.name} value={s.name}>
-                          {s.name} {s.empId ? `(${s.empId})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Sleek inline guidance strip */}
-                <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300 shrink-0">{activeCycleSchema.name}:</span>
-                    <span className="truncate">{activeCycleSchema.description}</span>
-                  </div>
-                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
-                    {activeCycleSchema.badge.replace(/REQUIRED/g, 'Required').replace(/DYNAMICALLY/g, 'Dynamically')}
-                  </span>
-                </div>
-              </div>
-
+              {/* (3 Dec 2026) the Default Target Location & Stage card was removed: rows with no branch / stage go to Head Office (100), Admin HQ Stock */}
               {/* METHOD A: TABLE CSV FILE UPLOAD & TEMPLATE */}
               {method === 'tableCsv' && (
                 <div className="flex flex-col gap-2.5">
@@ -1834,7 +1728,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                          <span>Upload Table CSV File</span>
+                          <span>{deviceKind ? `Upload ${deviceKind} CSV File` : 'Upload Table CSV File'}</span>
                           {uploadedFileMeta && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[10px] font-mono font-medium">
                               <FileText className="w-3 h-3" />
@@ -1844,7 +1738,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          Drag &amp; drop <code>.csv</code> file or click to browse. Validated client-side before any write.
+                          Drag &amp; drop <code>.csv</code> file or click to browse.
                         </p>
                       </div>
                     </div>
@@ -2037,8 +1931,9 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
 
               {/* METHOD B: 2 DEDICATED FIELDS (POS Terminal & Sound Box) */}
               {method === 'paste' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className={`grid grid-cols-1 gap-4 ${deviceKind ? '' : 'md:grid-cols-2'}`}>
                   {/* Field 1: POS Terminal */}
+                  {showPos && (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -2089,7 +1984,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                         </span>
                         <div>
                           <div className="text-xs font-extrabold text-[#184e77] dark:text-[#5cc8ff]">
-                            Field 1: POS Terminal Serials
+                            {deviceKind ? 'POS Terminal Serials' : 'Field 1: POS Terminal Serials'}
                           </div>
                           <div className="text-[10px] text-slate-500">
                             Type: POS Terminal
@@ -2154,7 +2049,9 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     )}
                   </div>
 
+                  )}
                   {/* Field 2: Sound Box */}
+                  {showSb && (
                   <div
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -2205,7 +2102,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                         </span>
                         <div>
                           <div className="text-xs font-extrabold text-[#4F518C] dark:text-[#a2a5e0]">
-                            Field 2: Sound Box Serials
+                            {deviceKind ? 'Sound Box Serials' : 'Field 2: Sound Box Serials'}
                           </div>
                           <div className="text-[10px] text-slate-500">
                             Type: Sound Box
@@ -2272,6 +2169,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
               )}
 
@@ -2311,6 +2209,11 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                         {activeStagedBatch.some((i) => i.stockOrigin === 'EXISTING_HQ_STOCK') && (
                           <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                             · {activeStagedBatch.filter((i) => i.stockOrigin === 'EXISTING_HQ_STOCK').length} in HQ
+                          </span>
+                        )}
+                        {reserveMoveCount > 0 && (
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">
+                            · {reserveMoveCount} from reserve
                           </span>
                         )}
                         {activeStagedBatch.some((i) => i.stockOrigin === 'NEW_SERIAL') && (
@@ -2409,6 +2312,20 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                       </span>
                     )}
                   </div>
+                  {reserveMoveCount > 0 && (
+                    <div
+                      role="alert"
+                      data-reserve-alert
+                      className="mt-2 flex items-start gap-2 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200"
+                    >
+                      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>
+                        <b>{reserveMoveCount} unit(s) already in Branch Reserve</b> will be moved to <b>Under Configuring</b> with the merchant details in this file:{' '}
+                        {reserveMoveSerials.slice(0, 5).join(', ')}
+                        {reserveMoveSerials.length > 5 ? ` and ${reserveMoveSerials.length - 5} more` : ''}.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {(previewPageCount > 1 || firstProblemPage >= 0) && (
@@ -2488,7 +2405,15 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                                   ✓ In HQ Stock
                                 </span>
                               )}
-                              {item.stockOrigin === 'NEW_SERIAL' && (
+                              {item.stockOrigin === 'EXISTING_RESERVE' && (
+                                <span
+                                  title={item.reserveMoveNote}
+                                  className="text-[9px] px-1.5 py-0.2 rounded font-sans font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25"
+                                >
+                                  ↪ From Branch Reserve
+                                </span>
+                              )}
+                              {item.stockOrigin === 'NEW_SERIAL' && !item.isAlreadyInDb && (
                                 <span className="text-[9px] px-1.5 py-0.2 rounded font-sans font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/25">
                                   + New
                                 </span>
@@ -2675,14 +2600,14 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     </span>
                     {alreadyInDbCount > 0 && (
                       <span className="text-amber-700 dark:text-amber-300 font-medium ml-1">
-                        ({alreadyInDbCount} already in reserve skipped)
+                        ({alreadyInDbCount} already in stock skipped)
                       </span>
                     )}
                   </span>
                 ) : (
                   <span className="text-slate-400 text-xs">
                     0 valid serials ready for intake staging
-                    {alreadyInDbCount > 0 && ` (${alreadyInDbCount} already in reserve skipped)`}
+                    {alreadyInDbCount > 0 && ` (${alreadyInDbCount} already in stock skipped)`}
                   </span>
                 )}
               </div>
@@ -2738,6 +2663,11 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                   <p className="text-[11px] mt-0.5 opacity-90 leading-relaxed">
                     All <strong>{validItems.length} hardware items</strong> passed pre-validation. On Confirm the server checks <strong>every row again</strong> and saves <strong>all of them in one step</strong>. If any row has a problem, <strong>nothing is saved</strong> and the problems are shown on their rows.
                   </p>
+                  {reserveMoveCount > 0 && (
+                    <p data-reserve-alert className="text-[11px] mt-1.5 font-semibold leading-relaxed">
+                      Note: {reserveMoveCount} unit(s) already in Branch Reserve will be moved to Under Configuring.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -2776,7 +2706,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                     Hardware Breakdown
                   </span>
                   <span className="font-bold text-xs text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                    {validPosCount} POS · {validSbCount} Sound Box
+                    {deviceKind ? `${deviceKind === 'Sound Box' ? validSbCount : validPosCount} ${deviceKind}` : `${validPosCount} POS · ${validSbCount} Sound Box`}
                   </span>
                 </div>
 

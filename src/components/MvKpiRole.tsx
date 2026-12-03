@@ -17,14 +17,18 @@ import type { Branch } from '../types';
 export const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
   { v: 'BRANCH_STAFF', title: 'Branch Staff', note: 'Frontline staff at a branch · full KPI target' },
   { v: 'HO_SUPPORT', title: 'HO Support', note: 'Head Office staff supporting the branches · full KPI target' },
+  { v: 'REGIONAL_SUPPORT', title: 'Regional Support', note: 'Staff supporting the Regional branches · full KPI target' },
+  { v: 'SPECIAL_SHIFT', title: 'Special Shift', note: 'Special Shift staff · full KPI target · KPI shows "100 Special Shift"' },
   { v: 'MANAGEMENT', title: 'Management Level', note: '0 KPI target, non-mandatory · figures shown, not ranked' },
 ];
 export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
+  REGIONAL_SUPPORT: 'bg-slate-100 text-slate-600 border-slate-300',
+  SPECIAL_SHIFT: 'bg-violet-50 text-violet-700 border-violet-200',
   MANAGEMENT: 'bg-slate-100 text-slate-700 border-slate-300/90',
 };
-export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, BRANCH_STAFF: 2 };
+export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, REGIONAL_SUPPORT: 2, SPECIAL_SHIFT: 3, BRANCH_STAFF: 4 };
 const idKey = (x: string) => String(x || '').trim().toLowerCase();
 const splitIds = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const sameList = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join(',') === [...y].sort().join(',');
@@ -182,15 +186,20 @@ export const MvKpiRoleDialog: React.FC<{
                 onChange={(e) => setF({ ...f, telegram: e.target.value.replace(/^@+/, '') })} />
             </span>
           </label>
-          <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-staff-kpi-level>
+          <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2" data-staff-kpi-level>
             {LEVEL_OPTIONS.map((o) => {
               const on = f.level === o.v;
+              // (3 Dec 2026) Special Shift has its own colour (violet), like its badge in the staff list
+              const ss = o.v === 'SPECIAL_SHIFT';
+              const cls = ss
+                ? (on ? 'bg-violet-50 border-violet-600 ring-2 ring-violet-600/20 shadow-2xs' : 'bg-violet-50/60 border-violet-200 hover:bg-violet-50')
+                : (on ? 'bg-white border-[#002F4A] ring-2 ring-[#002F4A]/15 shadow-2xs' : 'bg-slate-50/70 border-slate-200 hover:bg-white');
               return (
                 <button key={o.v} type="button" role="radio" aria-checked={on} data-level={o.v}
                   onClick={() => setF({ ...f, level: o.v })}
-                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${on ? 'bg-white border-[#002F4A] ring-2 ring-[#002F4A]/15 shadow-2xs' : 'bg-slate-50/70 border-slate-200 hover:bg-white'}`}>
-                  <span className={`block text-xs ${on ? 'font-extrabold text-slate-900' : 'font-bold text-slate-700'}`}>{o.title}</span>
-                  <span className="block text-[10.5px] text-slate-500 mt-0.5">{o.note}</span>
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${cls}`}>
+                  <span className={`block text-xs ${on ? 'font-extrabold' : 'font-bold'} ${ss ? 'text-violet-800' : on ? 'text-slate-900' : 'text-slate-700'}`}>{o.title}</span>
+                  <span className={`block text-[10.5px] mt-0.5 ${ss ? 'text-violet-700/80' : 'text-slate-500'}`}>{o.note}</span>
                 </button>
               );
             })}

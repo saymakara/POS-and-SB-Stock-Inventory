@@ -23,8 +23,8 @@ const staff = [
   st('20014', 'STAFF Number14', 0, 0, { MV_STANDBY_VIP_HALF_DAY: 1 }, 0, 0),
 ];
 const summary = () => ({
-  rules, targets: {}, staff, daily: [{ period: today, khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1 }, adj_pts: -120, adj_booth: -120 }],
-  weekly: [], quarterly: [], monthly: [{ period: today.slice(0, 7), khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1 }, adj_pts: -120, adj_booth: -120 }],
+  rules, targets: {}, staff, daily: [{ period: today, khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1, KHQR_PRINT_LAMINATE: 10 }, adj_pts: -120, adj_booth: -120 }],
+  weekly: [], quarterly: [], monthly: [{ period: today.slice(0, 7), khqr_install: 24, khqr_replace: 76, active_staff: 5, active_branches: 1, extra: { MV_BOOTH_EVENT_FULL_DAY: 4, MV_STANDBY_VIP_HALF_DAY: 1, KHQR_PRINT_LAMINATE: 10 }, adj_pts: -120, adj_booth: -120 }],
   monthly_staff: staff.map((s) => Object.assign({ month: today.slice(0, 7) }, s)),
   daily_staff: staff.map((s) => ({ day: today, staff_id: s.staff_id, staff_name: s.staff_name, branch_id: '101', branch_name: 'Branch 101', total_tasks: s.khqr_install + s.khqr_replace + 1, khqr_tasks: s.khqr_install + s.khqr_replace, mv_tasks: 1, booth_tasks: s.extra.MV_BOOTH_EVENT_FULL_DAY ? 1 : 0, total_pts: s.extra.MV_BOOTH_EVENT_FULL_DAY ? 30 : 15 })),
   daily_branch: [{ day: today, branch_id: '101', total_tasks: 105, khqr_tasks: 100, mv_tasks: 5, booth_tasks: 4, active_staff: 5, total_pts: 135 }],
@@ -36,6 +36,7 @@ const route = async (r) => {
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_summary_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_summary') return send(summary());
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice') { const s = summary(); return send({ rules: s.rules, targets: s.targets, staff: s.staff }); }
   if (u.pathname === '/rest/v1/kpi_point_rules') return send(rules);
+  if (u.pathname === '/rest/v1/rpc/kpi_management_list') return send([{ staff_id: '20014', staff_name: 'STAFF Number14', level: 'MANAGEMENT' }, { staff_id: '20013', staff_name: 'STAFF Number13', level: 'SPECIAL_SHIFT' }]);
   return S.api(r);
 };
 (async () => {
@@ -53,6 +54,14 @@ const route = async (r) => {
   await sleep(2500);
   const main = await p.textContent('main');
   ok(/Booth Event/.test(main), 'the page shows a Booth Event category');
+  // (3 Dec 2026) KHQR Print & Laminate counts one task per KHQR installation (24 installations -> 24 tasks); no word "Exempt"; "Head Office" without "Branch"
+  { const b = p.locator('main button', { hasText: 'Task Count' }).first(); if (await b.count()) { await b.click(); await sleep(900); } }
+  await p.locator('main button', { hasText: /Show \d+ sub-category tasks/ }).first().click().catch(() => {}); await sleep(900);
+  const plRow = await p.locator('[aria-label="Sorted sub-category tasks bar graph"] [role=listitem][aria-label*="KHQR Print & Laminate"]').first().evaluate((e) => e.getAttribute('aria-label') + ' | ' + e.innerText).catch(() => '');
+  { const b = p.locator('main button', { hasText: 'By Points' }).first(); if (await b.count()) { await b.click(); await sleep(900); } }
+  ok(/\b24 tasks\b/.test(plRow) && !/\b0 tasks|bonus/i.test(plRow), 'KHQR Print & Laminate: 24 tasks (the number of KHQR installations)', plRow);
+  ok(!/Exempt/.test(main), 'no word "Exempt" on the page (Management staff shown as Management)');
+  ok(!/Head Office Branch/.test(main), 'Head Office shown without the word "Branch"');
   const card = p.locator('main button', { hasText: 'Booth Event' }).filter({ hasText: 'full day' }).first();
   ok(await card.count() > 0 && /4 full day/.test(await card.innerText()), 'Booth Event card: 4 full days', await card.count() ? await card.innerText() : null);
   ok(await p.locator('main button', { hasText: /^Booth Event$/ }).count() >= 1 || /Booth Event/.test(main), 'Booth Event column header');
@@ -61,6 +70,23 @@ const route = async (r) => {
   if (await staffTab.count()) { await staffTab.click().catch(() => {}); await sleep(800); }
   const rowText = await p.locator('main button', { hasText: 'STAFF Number10' }).filter({ hasText: 'Branch 110' }).filter({ hasText: 'Officer' }).first().innerText().catch(() => '');
   ok(/30/.test(rowText), 'Booth staff (49.2 own points) total stays 30', rowText);
+  // (3 Dec 2026) KPI role Special Shift: the staff member shows under "100 Special Shift", position Special Shift
+  const ssRow = await p.locator('main button', { hasText: 'STAFF Number13' }).first().innerText().catch(() => '');
+  ok(/Special Shift/.test(ssRow) && /(^|\D)100(\D|$)/.test(ssRow) && !/Special Shift Branch|Branch 1\d\d/.test(ssRow), 'Special Shift staff shown as "100 Special Shift"', ssRow);
+  // (3 Dec 2026) the table's "Task" drop-down is now a search by Staff ID or branch code
+  {
+    const box = p.locator('[data-kpi-table-search] input').first();
+    ok(await box.count() === 1 && !(await p.locator('select[aria-label="Filter table by task sub-category"]').count()), 'the table has a "Staff ID or branch code" search instead of the Task list');
+    const rows = () => p.locator('main [class*="grid-cols-[24px_minmax("]').evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '));
+    await box.fill('20012'); await sleep(900);
+    const r1 = await rows();
+    ok(/STAFF Number12\b/.test(r1) && !/STAFF Number1[0134]\b/.test(r1), 'Staff ID 20012: only that staff member', r1.slice(0, 300));
+    await box.fill('110'); await sleep(900);
+    const r2 = await rows();
+    ok(/STAFF Number10\b/.test(r2) && !/STAFF Number1[1-4]\b/.test(r2), 'branch code 110: only the staff of branch 110', r2.slice(0, 300));
+    await box.fill(''); await sleep(900);
+    ok(/STAFF Number11\b/.test(await rows()), 'cleared: all staff again');
+  }
   ok(!/−|-\d/.test(rowText) && (rowText.match(/(^|\n)30(\n|$)/g) || []).length >= 2, 'Booth staff: Booth Event column shows the real booth points 30 (no minus); KHQR at the booth counted there', rowText);
   // (27 Nov 2026) staff table: names, branches and Status labels are not cut off
   const cut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(1"]')).flatMap((row) => Array.from(row.querySelectorAll('span'))).filter((el) => el.children.length === 0 && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden').map((el) => el.innerText).slice(0, 5));

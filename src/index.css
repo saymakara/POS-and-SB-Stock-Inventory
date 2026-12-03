@@ -1524,6 +1524,37 @@ html:not([data-theme="dark"]):not(.dark)
   border-color: #004e75;
 }
 
+/* (3 Dec 2026) An open drop-down list is always white and clean (it no longer takes the grey / tinted colour of the box) */
+html:not([data-theme="dark"]):not(.dark) select option,
+html:not([data-theme="dark"]):not(.dark) select optgroup {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+html:not([data-theme="dark"]):not(.dark) select option:disabled {
+  color: #94a3b8 !important;
+}
+html[data-theme="dark"] select option,
+html[data-theme="dark"] select optgroup,
+html.dark select option,
+html.dark select optgroup {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+@supports (appearance: base-select) {
+  html:not([data-theme="dark"]):not(.dark) select option:hover,
+  html:not([data-theme="dark"]):not(.dark) select option:focus-visible {
+    background-color: #f1f5f9 !important;
+  }
+  html:not([data-theme="dark"]):not(.dark) select option:checked {
+    background-color: #e3f0f8 !important;
+    color: #002f4a !important;
+  }
+  select option {
+    border-radius: 8px;
+  }
+}
+
 @supports (appearance: base-select) {
   select:not(.appearance-none),
   ::picker(select) {

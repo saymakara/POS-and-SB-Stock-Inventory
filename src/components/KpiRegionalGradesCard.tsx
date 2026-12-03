@@ -96,7 +96,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
-            <Layers className="w-4 h-4 text-violet-700" aria-hidden />
+            <Layers className="w-4 h-4 text-slate-500" aria-hidden />
             <span>Regional KPI grades</span>
           </div>
           <p className="text-[11.5px] text-slate-500 mt-0.5 max-w-2xl">
@@ -123,7 +123,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
               disabled={saving || !dirty}
               onClick={save}
               data-kpi-grades-save
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-600 hover:bg-slate-700 text-white text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default transition"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : <Save className="w-3.5 h-3.5" aria-hidden />} Save grades
             </button>
@@ -154,9 +154,9 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                       placeholder={`Grade ${g.id} name`}
                       onChange={(e) => setGrade(g.id, { name: e.target.value })}
                       onFocus={(e) => e.currentTarget.select()}
-                      className="w-full pl-2.5 pr-7 py-1 text-[13px] font-semibold text-slate-900 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-slate-300 focus:bg-white focus:border-violet-400 focus:ring-2 focus:ring-violet-100 outline-none transition placeholder:font-normal placeholder:text-slate-400"
+                      className="w-full pl-2.5 pr-7 py-1 text-[13px] font-semibold text-slate-900 rounded-lg border border-slate-200 bg-slate-50 hover:bg-white hover:border-slate-300 focus:bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-100 outline-none transition placeholder:font-normal placeholder:text-slate-400"
                     />
-                    <Pencil className="w-3.5 h-3.5 text-slate-400 group-hover:text-violet-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
+                    <Pencil className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden />
                   </label>
                 ) : (
                   <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-900 truncate">{g.name}</span>
@@ -186,7 +186,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                         aria-label={`${label} target of ${g.name}`}
                         data-kpi-grade-target={`${g.id}-${key === 'staffDailyTarget' ? 'daily' : 'monthly'}`}
                         onChange={(e) => on(g.id, e.target.value)}
-                        className={`mt-0.5 w-full bg-white/80 focus:bg-white text-lg font-bold ${tone.text} tabular-nums px-2 py-0.5 rounded-md border border-white focus:border-violet-300 outline-none`}
+                        className={`mt-0.5 w-full bg-white/80 focus:bg-white text-lg font-bold ${tone.text} tabular-nums px-2 py-0.5 rounded-md border border-white focus:border-slate-300 outline-none`}
                       />
                     ) : (
                       <span className={`block mt-0.5 text-lg font-bold ${tone.text} tabular-nums`}>{fmt(g[key])}</span>
@@ -238,8 +238,8 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
           <span className="text-slate-500" data-kpi-grade-ungraded>· {counts.NONE} Regional staff not graded yet</span>
         )}
       </div>
-      <div className="flex items-start gap-2 rounded-xl border border-violet-100 bg-violet-50/60 px-3 py-2 text-[12px] text-violet-900" data-kpi-grade-where>
-        <Users className="w-4 h-4 mt-0.5 shrink-0 text-violet-600" aria-hidden />
+      <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] text-slate-700" data-kpi-grade-where>
+        <Users className="w-4 h-4 mt-0.5 shrink-0 text-slate-500" aria-hidden />
         <span>
           Each staff member&apos;s grade is set in <strong className="font-semibold">Staff Directory › Merchant Visit Staff</strong>
           {' '}(Regional tab, <strong className="font-semibold">KPI Grade</strong> column){canEdit ? '' : ' by a Super Admin'}.
