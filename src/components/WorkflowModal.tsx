@@ -13,6 +13,7 @@ import {
   resolveActiveCustomFieldsForDevice,
 } from '../types';
 import { fetchSerialsPage } from '../services/materialsService';
+import { getCachedMvStaff, mvTelegramMap } from '../services/mvStaffService';
 import { STAGE_META } from '../data/initialData';
 import { normalizeStaffName, extractEmpIdFromName, resolveStaffFromDirectory } from '../utils/staffUtils';
 import { todayPP } from '../utils/time';
@@ -99,6 +100,7 @@ function getCachedBranchStaffOptions(
   if (hit) return hit;
 
   const list: BranchStaffOption[] = [];
+  const mvTg = mvTelegramMap(getCachedMvStaff());   // (3 Dec 2026) Telegram handles live on Merchant Visit staff
   const seenNames = new Set<string>();
   const seenEmpIds = new Set<string>();
 
@@ -121,7 +123,7 @@ function getCachedBranchStaffOptions(
       name: baseName,
       empId: u.empId?.trim(),
       branchId: uBranch,
-      telegram: u.telegramUsername?.trim(),
+      telegram: mvTg.get(empIdKey || '') || mvTg.get(nameKey) || u.telegramUsername?.trim(),
       label: `${baseName}${u.empId ? ` (${u.empId})` : ''}`,
       isCurrentBranch: true,
     });
@@ -143,6 +145,7 @@ function getCachedBranchStaffOptions(
         name: baseName,
         empId: embeddedEmpId,
         branchId: targetBranchId,
+        telegram: mvTg.get(embeddedEmpId || '') || mvTg.get(nameKey) || undefined,
         label: `${baseName}${embeddedEmpId ? ` (${embeddedEmpId})` : ''}`,
         isCurrentBranch: true,
       });

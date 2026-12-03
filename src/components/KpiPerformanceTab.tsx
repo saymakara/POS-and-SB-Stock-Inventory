@@ -1516,7 +1516,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     return m;
   }, [branches]);
 
-  // Active Phnom Penh staff scoped directly from the Staff Directory tab (live cache -> App users fallback)
+  // Active staff scoped from Staff Directory -> Merchant Visit Staff (portal accounts only while that list is missing)
   const ppDirectoryScope = useMemo(() => {
     const branchById = branchLookup(branches);
 
@@ -1569,8 +1569,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       }
     };
 
-    const hasCached = Boolean(cachedStaff && cachedStaff.length > 0);
-    const hasUsers = Boolean(users && users.length > 0);
+    // (3 Dec 2026) the KPI staff are the Merchant Visit staff (Staff tab, synced to the portal) - Phnom Penh and Regional.
+    // Portal accounts are sign-in only; they are used only while the Merchant Visit list is not there (SQL of 2 Dec not run).
+    const mvList = (mvStaff?.staff || []).filter((m) => m.active && m.inSheet);
+    mvList.forEach((m) => {
+      if (byEmpId.has(m.staffId) || byEmpId.has(m.staffId.toLowerCase())) return;
+      // (3 Dec 2026) a branch missing from the branch list ("524-Ponhea Kraek ...") keeps its code and name from the tab
+      const own = splitBranchText(m.branchText);
+      addIfEligible(m.staffId, m.name, m.branchId || own.code, '', 'BRANCH', m.region, true, own.name);
+    });
+    const hasCached = !mvList.length && Boolean(cachedStaff && cachedStaff.length > 0);
+    const hasUsers = !mvList.length && Boolean(users && users.length > 0);
     if (hasCached) {
       cachedStaff!.forEach((a) =>
         addIfEligible(a.empId, a.name, a.branchId, a.position, a.role, a.location, a.active !== false)
@@ -1580,16 +1589,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         addIfEligible(u.empId || u.uid, u.name, u.branchId, u.position, u.accessRole, u.location, u.status !== 'Suspended')
       );
     }
-    // (2 Dec 2026) every Merchant Visit staff member (Staff tab, synced to the portal) counts too - Phnom Penh and Regional
-    const mvList = (mvStaff?.staff || []).filter((m) => m.active && m.inSheet);
-    mvList.forEach((m) => {
-      if (byEmpId.has(m.staffId) || byEmpId.has(m.staffId.toLowerCase())) return;
-      // (3 Dec 2026) a branch missing from the branch list ("524-Ponhea Kraek ...") keeps its code and name from the tab
-      const own = splitBranchText(m.branchText);
-      addIfEligible(m.staffId, m.name, m.branchId || own.code, '', 'BRANCH', m.region, true, own.name);
-    });
 
-    const hasDirectory = hasCached || hasUsers || mvList.length > 0;
+    const hasDirectory = mvList.length > 0 || hasCached || hasUsers;
     const matchPpStaff = (
       staffId?: string | null,
       staffName?: string | null,

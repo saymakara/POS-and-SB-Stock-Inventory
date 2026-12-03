@@ -24,6 +24,8 @@ export interface MvStaff {
   inSheet: boolean;
   firstSeen: string;
   updatedAt: string;
+  /** (3 Dec 2026) Telegram handle without "@" ('' = none), for @mentions; set in Staff Directory › Merchant Visit Staff */
+  telegram: string;
 }
 
 export interface MvStaffSyncState {
@@ -77,6 +79,7 @@ const mapStaff = (r: any): MvStaff => ({
   inSheet: r.in_sheet !== false,
   firstSeen: String(r.first_seen || ''),
   updatedAt: String(r.updated_at || ''),
+  telegram: String(r.telegram || '').trim().replace(/^@+/, ''),
 });
 const mapState = (s: any): MvStaffSyncState => ({
   requestedAt: s?.requested_at || null,
@@ -143,6 +146,45 @@ export async function requestMvStaffSync(): Promise<MvStaffSyncState> {
   if (cache) store({ ...cache, state: { ...cache.state, ...st } });
   emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
   return st;
+}
+
+/**
+ * (3 Dec 2026) Saves a staff member's Telegram handle ('' removes it). Admin / Super Admin.
+ * The list in memory is updated at once and every open screen is told.
+ */
+export async function setMvStaffTelegram(staffId: string, telegram: string): Promise<string> {
+  const clean = String(telegram || '').trim().replace(/^@+/, '');
+  if (clean && !/^[A-Za-z0-9_]{3,64}$/.test(clean)) {
+    throw new Error('A Telegram handle has 3 to 64 letters, digits or _ (no spaces).');
+  }
+  const { data, error } = await supabase.rpc('mv_staff_set_telegram', { p: { staff_id: staffId, telegram: clean } });
+  if (error) {
+    if (/mv_staff_set_telegram|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run the SQL of 3 Dec 2026 (20261203_07_kpi_staff_follow_mv.sql) first.');
+    }
+    throw new Error(error.message);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const saved = String((data as any)?.telegram || '');
+  if (cache) {
+    store({ ...cache, staff: cache.staff.map((x) => (x.staffId === staffId ? { ...x, telegram: saved } : x)) });
+  }
+  emitPortalSync(['staff'], { broadcast: true, skipInvalidate: true });
+  return saved;
+}
+
+/**
+ * (3 Dec 2026) Telegram handle by staff ID and by name (both lower case), from the Merchant Visit staff list -
+ * the one place handles are kept (no longer on the portal accounts).
+ */
+export function mvTelegramMap(d: MvStaffData | null): Map<string, string> {
+  const m = new Map<string, string>();
+  (d?.staff || []).forEach((s) => {
+    if (!s.telegram) return;
+    m.set(s.staffId.toLowerCase(), s.telegram);
+    if (s.name) m.set(s.name.toLowerCase(), s.telegram);
+  });
+  return m;
 }
 
 /** staff ID (lower case) → region, for every staff member in the list (also those no longer in the Staff tab). */
