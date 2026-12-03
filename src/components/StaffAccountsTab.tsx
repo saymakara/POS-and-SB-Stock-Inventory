@@ -929,6 +929,7 @@ export const StaffAccountsTab: React.FC<{
       {/* (2 Dec 2026) the Merchant Visit app's staff (Phnom Penh and Regional), counted in KPI and Dashboard */}
       <MvStaffSection
         isAdmin={isAdmin}
+        isSuperAdmin={role === 'SUPER_ADMIN'}
         branches={allBranches || branches}
         portalEmpIds={portalEmpIds}
         triggerToast={triggerToast}

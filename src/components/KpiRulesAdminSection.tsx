@@ -252,7 +252,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   onRuleDeleted,
   onTargetsSaved,
   toast,
-  branches = [],
 }: KpiRulesAdminSectionProps) {
   const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory>('ALL');
   // (03 Dec 2026) Phnom Penh or Regional: the targets and the point matrix below show that region only
@@ -790,7 +789,6 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             <KpiRegionalGradesCard
               canEdit={isAdmin}
               grades={regGrades}
-              branches={branches}
               effectiveWorkDays={effectiveWorkDays}
               workingDaysMode={tForm.workingDaysMode}
               onSaved={onTargetsSaved}
@@ -867,7 +865,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <React.Fragment key={g.id}>{i > 0 && ' · '}{g.name} <strong className="text-slate-800">{fmtPts(g.staffDailyTarget)} pts/day</strong></React.Fragment>
               ))}
             </span>
-            <span>Branch Target: the grade target × the number of staff in the branch</span>
+            <span>Branch Target: the sum of its staff&apos;s grade targets</span>
           </div>
           ) : (
           <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">

@@ -29,7 +29,7 @@ import {
   KpiCategory, KpiPeriod, KPI_PERIOD_LABEL, kpiPeriodRange, kpiCustomRange, ppYmdOf, KpiPointRule, KpiDashboardData,
   KpiRawCounts, computeKpiPoints, isBoothEventCode, addExtraCounts, rulePts, fetchKpiSummary, fetchKpiOlderDays, getCachedKpiSummary, prefetchKpi,
   KpiDailyBranchRaw, KpiDailyStaffRaw, KpiTimeBucketRaw, kpiRegionalRuleMap, kpiTargetsForRegion, kpiHasRegionalPoints,
-  kpiGradeForBranch, kpiGradeStaffTarget,
+  kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, type KpiRegionalGrade,
 } from '../services/kpiService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
 import { todayPP, addDaysYmd, diffDaysYmd, formatRangeLabelPP } from '../utils/time';
@@ -1673,23 +1673,25 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     ? regTargets.staffMonthlyTarget / data.targets.staffMonthlyTarget : 1;
   const regDailyRatio = data?.targets && regTargets && data.targets.staffDailyTarget > 0
     ? regTargets.staffDailyTarget / data.targets.staffDailyTarget : 1;
-  // (3 Dec 2026) Regional grades A / B / C: a Regional staff member / branch uses the target of its branch's grade.
-  // Without grades (SQL of 3 Dec 2026 not run) every figure is as before (the single Regional target).
+  // (3 Dec 2026) Regional grades A / B / C: each Regional staff member has a grade (Staff Directory) and its target;
+  // a branch's target is the sum of its staff's targets. Without grades (SQL of 3 Dec 2026 not run) every figure is
+  // as before (the single Regional target).
   const regGrades = data?.targets?.regionalGrades || null;
-  const gradeOf = useCallback((branchId?: string | null) => kpiGradeForBranch(regGrades, branchId), [regGrades]);
-  /** the staff target of a Regional staff member of this branch, for the period shown */
-  const regStaffTargetFor = useCallback((branchId?: string | null): number => {
-    const g = gradeOf(branchId);
-    return g ? kpiGradeStaffTarget(g, range.targetKind) : activeTargetsReg.staff;
-  }, [gradeOf, range.targetKind, activeTargetsReg.staff]);
-  /** grade daily / monthly staff target ÷ the Phnom Penh one: the monthly and daily matrices scale with it */
-  const regRatioFor = useCallback((branchId: string | null | undefined, kind: 'daily' | 'monthly'): number => {
-    const g = gradeOf(branchId);
+  const gradeOf = useCallback((staffId?: string | null) => kpiGradeForStaff(regGrades, staffId), [regGrades]);
+  /** the staff target of a grade for the period shown (no grade: the single Regional target) */
+  const gradeTarget = useCallback((g: KpiRegionalGrade | null): number => (
+    g ? kpiGradeStaffTarget(g, range.targetKind) : activeTargetsReg.staff
+  ), [range.targetKind, activeTargetsReg.staff]);
+  /** a grade's daily / monthly staff target ÷ the Phnom Penh one: the monthly and daily matrices scale with it */
+  const gradeRatio = useCallback((g: KpiRegionalGrade | null, kind: 'daily' | 'monthly'): number => {
     if (!g || !data?.targets) return kind === 'daily' ? regDailyRatio : regMonthlyRatio;
     const pp = kind === 'daily' ? data.targets.staffDailyTarget : data.targets.staffMonthlyTarget;
     const v = kind === 'daily' ? g.staffDailyTarget : g.staffMonthlyTarget;
     return pp > 0 ? v / pp : 1;
-  }, [gradeOf, data?.targets, regDailyRatio, regMonthlyRatio]);
+  }, [data?.targets, regDailyRatio, regMonthlyRatio]);
+  /** the ratio of one Regional staff member (their own grade) */
+  const regRatioForStaff = useCallback((staffId: string | null | undefined, kind: 'daily' | 'monthly'): number =>
+    gradeRatio(gradeOf(staffId), kind), [gradeRatio, gradeOf]);
 
   const monthWorkDaysSummary = useMemo(() => {
     const [yStr, mStr] = (dailyMatrixMonth || '').split('-');
@@ -1868,9 +1870,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ...pts,
           qualityPct,
           hasActivity: pts.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0,
-          // (3 Dec 2026) the Regional grade of the staff member's branch
-          gradeId: isRegional ? (gradeOf(s.branchId)?.id || '') : '',
-          gradeName: isRegional ? (gradeOf(s.branchId)?.name || '') : '',
+          // (3 Dec 2026) the staff member's Regional grade (Staff Directory)
+          gradeId: isRegional ? (gradeOf(s.staffId)?.id || '') : '',
+          gradeName: isRegional ? (gradeOf(s.staffId)?.name || '') : '',
         };
       });
 
@@ -1878,8 +1880,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     // (2 Dec 2026) per region: Phnom Penh staff against the Phnom Penh target, Regional staff against the Regional one
     // (3 Dec 2026) and per Regional grade: each grade's staff against that grade's target
     const groupOf = (s: { isRegional: boolean; gradeId: string }) => (s.isRegional ? 'R' + s.gradeId : 'P');
-    const benchmark = (group: string, branchId: string): number => {
-      const target = group === 'P' ? activeTargets.staff : regStaffTargetFor(branchId);
+    const benchmark = (group: string, gradeId: string): number => {
+      const target = group === 'P' ? activeTargets.staff : gradeTarget(regGrades?.grades.find((g) => g.id === gradeId) || null);
       const fieldStaff = base.filter((s) => groupOf(s) === group && !s.isManagement && (s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0));
       const totalFieldStaff = fieldStaff.length;
       const avgPts = totalFieldStaff > 0 ? fieldStaff.reduce((acc, s) => acc + s.totalPoints, 0) / totalFieldStaff : 0;
@@ -1889,10 +1891,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         : Math.max(8, Math.round(avgPts) || target);
     };
     const effByGroup = new Map<string, number>();
-    const effTargetOf = (s: { isRegional: boolean; gradeId: string; branchId: string }): number => {
+    const effTargetOf = (s: { isRegional: boolean; gradeId: string }): number => {
       const g = groupOf(s);
       let v = effByGroup.get(g);
-      if (v === undefined) { v = benchmark(g, s.branchId); effByGroup.set(g, v); }
+      if (v === undefined) { v = benchmark(g, s.gradeId); effByGroup.set(g, v); }
       return v;
     };
 
@@ -1924,7 +1926,32 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (a.isManagement !== b.isManagement) return a.isManagement ? 1 : -1;
         return a.staffName.localeCompare(b.staffName);
       });
-  }, [data, rmFor, branchNameMap, activeTargets.staff, regStaffTargetFor, gradeOf, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, teamLeadSet, pacingInfo]);
+  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, teamLeadSet, pacingInfo]);
+
+  // (3 Dec 2026) the grades of each branch's Regional field staff: a branch's Regional target is the sum of theirs
+  const regBranchGrades = useMemo(() => {
+    const m = new Map<string, Array<KpiRegionalGrade | null>>();
+    if (!regGrades) return m;
+    enrichedStaff.forEach((s) => {
+      if (!s.isRegional || s.isManagement || !s.branchId) return;
+      const list = m.get(s.branchId) || [];
+      list.push(gradeOf(s.staffId));
+      m.set(s.branchId, list);
+    });
+    return m;
+  }, [enrichedStaff, regGrades, gradeOf]);
+  /** a branch's average Regional ratio (its staff's grades; none known: the default grade) */
+  const regRatioFor = useCallback((branchId: string | null | undefined, kind: 'daily' | 'monthly'): number => {
+    const list = branchId ? regBranchGrades.get(branchId) : undefined;
+    if (!list || !list.length) return gradeRatio(kpiDefaultGrade(regGrades), kind);
+    return list.reduce((a, g) => a + gradeRatio(g, kind), 0) / list.length;
+  }, [regBranchGrades, gradeRatio, regGrades]);
+  /** a branch's average Regional staff target for the period shown */
+  const regStaffTargetFor = useCallback((branchId?: string | null): number => {
+    const list = branchId ? regBranchGrades.get(branchId) : undefined;
+    if (!list || !list.length) return gradeTarget(kpiDefaultGrade(regGrades));
+    return list.reduce((a, g) => a + gradeTarget(g), 0) / list.length;
+  }, [regBranchGrades, gradeTarget, regGrades]);
 
   const branchRows = useMemo(() => {
     const map = new Map<string, {
@@ -1935,6 +1962,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       kpiStaffCount: number;
       /** (2 Dec 2026) the Regional part: their KPI staff and their counts (scored with the Regional points) */
       kpiStaffCountReg: number;
+      /** (3 Dec 2026) the sum of the Regional KPI staff's grade targets */
+      regTargetSum: number;
       rawReg: KpiRawCounts;
       mgtStaffCount: number;
       staffList: typeof enrichedStaff;
@@ -1956,6 +1985,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           staffCount: 0,
           kpiStaffCount: 0,
           kpiStaffCountReg: 0,
+          regTargetSum: 0,
           rawReg: emptyRawCounts(),
           mgtStaffCount: 0,
           staffList: [],
@@ -1975,7 +2005,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         b.mgtStaffCount += 1;
       } else {
         b.kpiStaffCount += 1;
-        if (s.isRegional) b.kpiStaffCountReg += 1;
+        if (s.isRegional) { b.kpiStaffCountReg += 1; b.regTargetSum += gradeTarget(gradeOf(s.staffId)); }
       }
       if (s.isRegional) addRawCounts(b.rawReg, s);
       b.staffList.push(s);
@@ -2009,7 +2039,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const targetStaffCount = Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount);
         // (2 Dec 2026) each Regional officer counts with the Regional staff target
         const regOfficers = b.kpiStaffCount > 0 ? b.kpiStaffCountReg : (b.isPP ? 0 : targetStaffCount);
-        const dynamicBranchTarget = (targetStaffCount - regOfficers) * activeTargets.staff + regOfficers * regStaffTargetFor(b.branchId);   // (3 Dec 2026) the branch's grade
+        // (3 Dec 2026) each Regional officer with their own grade's target
+        const regTarget = b.kpiStaffCount > 0 ? b.regTargetSum : regOfficers * regStaffTargetFor(b.branchId);
+        const dynamicBranchTarget = (targetStaffCount - regOfficers) * activeTargets.staff + regTarget;
         const targetPct = dynamicBranchTarget > 0 ? Math.min(999, Math.round((b.totalPoints / dynamicBranchTarget) * 1000) / 10) : 100;
 
         // Pacing target based on elapsed work days (e.g. Day 1: 25 pts = 100% Meet Target)
@@ -2026,7 +2058,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         };
       })
       .sort((a, b) => b.totalPoints - a.totalPoints || b.totalTasks - a.totalTasks);
-  }, [enrichedStaff, branchNameMap, ruleMap, regionalRuleMap, activeTargets.staff, regStaffTargetFor, pacingInfo]);
+  }, [enrichedStaff, branchNameMap, ruleMap, regionalRuleMap, activeTargets.staff, regStaffTargetFor, gradeTarget, gradeOf, pacingInfo]);
 
   const taskCatalog = useMemo(() => {
     const agg = new Map<string, {
@@ -3264,7 +3296,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       let monthTotal = 0;
       let allDaysTotal = 0;
       let weekendHolidayTasks = 0;
-      const sDaily = s.isRegional ? staffDailyTarget * regRatioFor(s.branchId, 'daily') : staffDailyTarget;   // (2 Dec 2026; grade 3 Dec)
+      const sDaily = s.isRegional ? staffDailyTarget * regRatioForStaff(s.staffId, 'daily') : staffDailyTarget;   // (2 Dec 2026; grade 3 Dec)
       const sMonthly = s.isRegional ? Math.round(sDaily * workDays) : monthlyTarget;
 
       const days = matrixDays.map((d) => {
@@ -3321,7 +3353,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         rating,
       };
     });
-  }, [dailyStaffReady, matrixTaskStaff, matrixDays, dailyStaffMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode, regRatioFor]);
+  }, [dailyStaffReady, matrixTaskStaff, matrixDays, dailyStaffMap, data?.targets, monthWorkDaysSummary, pacingInfo, isTaskMode, regRatioForStaff]);
 
   const matrixStaffDayTotals = useMemo(() => {
     if (dailyStaffRows.length === 0) {
@@ -3731,6 +3763,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       staffCount: number;
       kpiStaffCount: number;
       kpiStaffCountReg: number;
+      /** (3 Dec 2026) the sum of the Regional KPI staff's grade ratios */
+      regMulSum: number;
       byMonth: Map<string, KpiRawCounts>;
       byMonthReg: Map<string, KpiRawCounts>;
     }>();
@@ -3744,6 +3778,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         staffCount: 0,
         kpiStaffCount: 0,
         kpiStaffCountReg: 0,
+        regMulSum: 0,
         byMonth: new Map(),
         byMonthReg: new Map(),
       });
@@ -3764,6 +3799,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           staffCount: 0,
           kpiStaffCount: 0,
           kpiStaffCountReg: 0,
+          regMulSum: 0,
           byMonth: new Map(),
           byMonthReg: new Map(),
         };
@@ -3772,10 +3808,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       if (br) {
         br.staffCount += 1;
         if (!s.isManagement) br.kpiStaffCount += 1;
-        if (!s.isManagement && s.isRegional) br.kpiStaffCountReg += 1;
       }
       const sRm = rmFor(s.isRegional);                                  // (2 Dec 2026) Regional points / targets
-      const sTargetMul = s.isRegional ? regRatioFor(s.branchId, isTaskMode ? 'daily' : 'monthly') : 1;   // (3 Dec 2026) the grade
+      const sTargetMul = s.isRegional ? regRatioForStaff(s.staffId, isTaskMode ? 'daily' : 'monthly') : 1;   // (3 Dec 2026) the staff's grade
+      if (br && !s.isManagement && s.isRegional) { br.kpiStaffCountReg += 1; br.regMulSum += sTargetMul; }
 
       const rawTotal = emptyRawCounts();
       const cellByMonth: Record<string, MonthlyCellData> = {};
@@ -3912,7 +3948,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       const targetStaffMult = Math.max(1, b.kpiStaffCount > 0 ? b.kpiStaffCount : b.staffCount);
       // (2 Dec 2026) Regional officers count with the Regional target; the branch's region = most of its officers
       const regOfficers = Math.min(targetStaffMult, b.kpiStaffCountReg);
-      const targetMul = targetStaffMult - regOfficers + regOfficers * regRatioFor(b.branchId, isTaskMode ? 'daily' : 'monthly');
+      // (3 Dec 2026) each Regional officer with their own grade
+      const targetMul = targetStaffMult - regOfficers + (b.kpiStaffCountReg > 0 ? b.regMulSum * (regOfficers / b.kpiStaffCountReg) : 0);
       const bRm = rmFor(regOfficers * 2 > targetStaffMult);
       const rawTotal = emptyRawCounts();
       const cellByMonth: Record<string, MonthlyCellData> = {};
@@ -4021,7 +4058,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     ruleMap,
     regionalRuleMap,
     rmFor,
-    regRatioFor,
+    regRatioForStaff,
     regionView,
     categoryFilter,
     taskFilter,
@@ -6493,8 +6530,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                   <span className="text-[13px] text-slate-800 font-medium truncate" title={cleanBranchName(s.branchName)}>
                                     {cleanBranchName(s.branchName)}
                                   </span>
-                                  {s.isRegional && gradeOf(s.branchId) && (() => {
-                                    const g = gradeOf(s.branchId)!;
+                                  {s.isRegional && gradeOf(s.staffId) && (() => {
+                                    const g = gradeOf(s.staffId)!;
                                     return (
                                       <span
                                         className={`shrink-0 w-[18px] h-[18px] rounded-[5px] text-[10px] font-bold flex items-center justify-center ${GRADE_TONE[g.id].badge}`}

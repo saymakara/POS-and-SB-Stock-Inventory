@@ -5,7 +5,8 @@
 -- (e.g. Siem Reap, 25 pts/day) and a rural branch (e.g. Ratanakiri, 18 pts/day) each have their own target.
 --   * each grade: a name the Super Admin can change (default "Grade A/B/C") and its staff targets
 --     (daily, weekly, monthly, quarterly)
---   * each Regional branch: its grade; a branch with no grade (and staff with no branch) use the default grade
+--   * each Regional staff member: their grade, set in Staff Directory -> Merchant Visit Staff (Super Admin);
+--     a staff member with no grade uses the default grade
 --   * points per task do not change (KPI Point Matrix -> Regional points)
 --
 -- Stored in public.kpi_settings.reg_grades (jsonb), so every KPI screen and the Merchant Visit app's
@@ -13,10 +14,10 @@
 --
 --   reg_grades = { "grades":   [ { "id": "A", "name": "Grade A", "staff_daily_target": 25, "staff_weekly_target": 125,
 --                                  "staff_monthly_target": 450, "staff_quarterly_target": 1350 }, ...B, C ],
---                  "branches": { "401": "A", "433": "C", ... },
+--                  "staff":    { "<staff id, lower case>": "A" | "B" | "C", ... },
 --                  "default":  "A" }
 --
--- Start: the three grades hold today's Regional staff targets, no branch has a grade, default A
+-- Start: the three grades hold today's Regional staff targets, no staff member has a grade, default A
 -- -> every figure stays exactly as today until the Super Admin changes a grade.
 --
 -- Safe to run more than once.
@@ -32,24 +33,30 @@ update public.kpi_settings s set reg_grades = jsonb_build_object(
                  'staff_monthly_target',   coalesce(s.reg_staff_monthly_target, s.staff_monthly_target),
                  'staff_quarterly_target', coalesce(s.reg_staff_quarterly_target, s.staff_quarterly_target)) order by g.id)
                from unnest(array['A', 'B', 'C']) g(id)),
-    'branches', '{}'::jsonb,
+    'staff', '{}'::jsonb,
     'default', 'A')
  where s.id = 1 and s.reg_grades is null;
 
--- The grade (A / B / C) of a staff member: the grade of their branch (Merchant Visit Staff tab, else the
--- portal account), else the default grade. p_grades = the reg_grades value (from the targets the caller has).
+-- (an earlier copy of this file gave grades per branch: each Merchant Visit staff member of a graded branch keeps
+--  that grade as their own; the branch list is then dropped)
+update public.kpi_settings s set reg_grades = (s.reg_grades - 'branches') || jsonb_build_object('staff',
+    coalesce(s.reg_grades->'staff', '{}'::jsonb)
+    || coalesce((select jsonb_object_agg(lower(btrim(m.staff_id)), b.value)
+                   from public.mv_staff m
+                   join jsonb_each_text(s.reg_grades->'branches') b on b.key = btrim(m.branch_id::text)
+                  where btrim(coalesce(m.staff_id, '')) <> '' and b.value in ('A', 'B', 'C')), '{}'::jsonb))
+ where s.id = 1 and s.reg_grades ? 'branches';
+
+-- The grade (A / B / C) of a staff member: their own grade (Staff Directory), else the default grade.
+-- p_grades = the reg_grades value.
 create or replace function app.kpi_grade_of(p_grades jsonb, p_staff text)
 returns text
 language sql
-stable
-security definer
+immutable
 set search_path to ''
 as $$
   select coalesce(
-    p_grades->'branches'->>(
-      coalesce((select nullif(btrim(m.branch_id::text), '') from public.mv_staff m where m.staff_id = btrim(coalesce(p_staff, '')) limit 1),
-               (select nullif(btrim(sp.branch_id::text), '') from public.staff_profiles sp where sp.emp_id = btrim(coalesce(p_staff, '')) limit 1),
-               '')),
+    nullif(p_grades->'staff'->>lower(btrim(coalesce(p_staff, ''))), ''),
     nullif(p_grades->>'default', ''),
     'A');
 $$;
@@ -71,7 +78,8 @@ declare
   v_g jsonb;
 begin
   if not v_reg or v_out is null then return v_out; end if;
-  v_grades := coalesce(nullif(t->'reg_grades', 'null'::jsonb), (select s.reg_grades from public.kpi_settings s where s.id = 1));
+  -- the saved grades (a grade set a moment ago counts at once), else the ones the caller has
+  v_grades := coalesce((select s.reg_grades from public.kpi_settings s where s.id = 1), nullif(t->'reg_grades', 'null'::jsonb));
   if v_grades is null or jsonb_typeof(v_grades->'grades') <> 'array' then return v_out; end if;
   v_id := app.kpi_grade_of(v_grades, p_staff);
   select g into v_g from jsonb_array_elements(v_grades->'grades') g where g->>'id' = v_id limit 1;
@@ -83,8 +91,9 @@ begin
     || jsonb_build_object('grade', v_id, 'grade_name', coalesce(v_g->>'name', 'Grade ' || v_id));
 end $$;
 
--- Save the grades (Super Admin only). p = { grades: [{id, name, staff_daily_target, staff_weekly_target,
--- staff_monthly_target, staff_quarterly_target}], branches: { "<branch id>": "A" | "B" | "C" }, default: "A" }
+-- Save the grade names and targets (Super Admin only). p = { grades: [{id, name, staff_daily_target,
+-- staff_weekly_target, staff_monthly_target, staff_quarterly_target}], default: "A" }
+-- The staff grades are kept (they are set in Staff Directory with kpi_set_staff_grades).
 create or replace function public.kpi_save_regional_grades(p jsonb)
 returns jsonb
 language plpgsql
@@ -94,9 +103,9 @@ as $$
 declare
   r public.kpi_settings;
   v_grades jsonb := '[]'::jsonb;
-  v_branches jsonb := '{}'::jsonb;
+  v_staff jsonb;
   v_default text := upper(btrim(coalesce(p->>'default', 'A')));
-  v_id text; v_g jsonb; v_name text; v_num numeric; k text; v_val text;
+  v_id text; v_g jsonb; v_name text; v_num numeric; k text;
   v_old jsonb;
   v_t jsonb;
 begin
@@ -138,17 +147,12 @@ begin
   end if;
   if v_default not in ('A', 'B', 'C') then v_default := 'A'; end if;
 
-  if jsonb_typeof(p->'branches') = 'object' then
-    for k, v_val in select e.key, upper(btrim(e.value #>> '{}')) from jsonb_each(p->'branches') e loop
-      if btrim(k) = '' or length(k) > 20 then continue; end if;
-      if v_val in ('A', 'B', 'C') then v_branches := v_branches || jsonb_build_object(btrim(k), v_val); end if;
-    end loop;
-  end if;
+  v_staff := case when jsonb_typeof(v_old->'staff') = 'object' then v_old->'staff' else '{}'::jsonb end;
 
   -- the old single Regional staff targets follow the default grade (anything still reading them stays right)
   select g into v_g from jsonb_array_elements(v_grades) g where g->>'id' = v_default;
   update public.kpi_settings set
-    reg_grades = jsonb_build_object('grades', v_grades, 'branches', v_branches, 'default', v_default),
+    reg_grades = jsonb_build_object('grades', v_grades, 'staff', v_staff, 'default', v_default),
     reg_staff_daily_target     = (v_g->>'staff_daily_target')::numeric,
     reg_staff_weekly_target    = (v_g->>'staff_weekly_target')::numeric,
     reg_staff_monthly_target   = (v_g->>'staff_monthly_target')::numeric,
@@ -161,7 +165,7 @@ begin
   insert into public.audit_logs (title, detail, action, target, branch_id)
   values ('KPI Regional Grades Updated',
           (select string_agg(g->>'name' || ': ' || (g->>'staff_daily_target') || ' pts/day · ' || (g->>'staff_monthly_target') || ' pts/mo'
-                             || ' (' || (select count(*) from jsonb_each_text(v_branches) b where b.value = g->>'id') || ' branch(es))', ' | ')
+                             || ' (' || (select count(*) from jsonb_each_text(v_staff) b where b.value = g->>'id') || ' staff)', ' | ')
              from jsonb_array_elements(v_grades) g)
           || ' · Default: ' || (select g->>'name' from jsonb_array_elements(v_grades) g where g->>'id' = v_default),
           'KPI_REGIONAL_GRADES_SAVE', 'KPI_SETTINGS', '100');
@@ -171,6 +175,80 @@ end $$;
 
 revoke all on function public.kpi_save_regional_grades(jsonb) from public, anon;
 grant execute on function public.kpi_save_regional_grades(jsonb) to authenticated, service_role;
+
+-- Set the grade of one or more staff members (Super Admin only), from Staff Directory -> Merchant Visit Staff.
+-- p = { staff_ids: ["1234", ...], grade: "A" | "B" | "C" | null }   (null = back to the default grade)
+-- Only staff of the Merchant Visit Staff tab or with a portal account; at most 500 at a time.
+create or replace function public.kpi_set_staff_grades(p jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare
+  r public.kpi_settings;
+  v_grade text := nullif(upper(btrim(coalesce(p->>'grade', ''))), '');
+  v_ids text[];
+  v_known text[];
+  v_g jsonb;
+  v_staff jsonb;
+  v_name text;
+begin
+  if coalesce(app.role(), '') <> 'SUPER_ADMIN' then
+    raise exception 'Only a Super Admin can set a KPI grade.' using errcode = '42501';
+  end if;
+  if v_grade is not null and v_grade not in ('A', 'B', 'C') then
+    raise exception 'INPUT: grade must be A, B or C.' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p->'staff_ids') <> 'array' then
+    raise exception 'INPUT: staff_ids is required.' using errcode = '22023';
+  end if;
+  select array_agg(distinct lower(btrim(x))) into v_ids
+    from jsonb_array_elements_text(p->'staff_ids') x
+   where btrim(x) <> '' and length(btrim(x)) <= 40;
+  if coalesce(cardinality(v_ids), 0) = 0 then
+    raise exception 'INPUT: choose at least one staff member.' using errcode = '22023';
+  end if;
+  if cardinality(v_ids) > 500 then
+    raise exception 'INPUT: at most 500 staff at a time.' using errcode = '22023';
+  end if;
+  select array_agg(i) into v_known from unnest(v_ids) i
+   where exists (select 1 from public.mv_staff m where lower(btrim(m.staff_id)) = i)
+      or exists (select 1 from public.staff_profiles sp where lower(btrim(sp.emp_id)) = i);
+  if coalesce(cardinality(v_known), 0) < cardinality(v_ids) then
+    raise exception 'INPUT: unknown staff ID: %.',
+      (select string_agg(i, ', ') from unnest(v_ids) i where not (i = any(coalesce(v_known, '{}'::text[])))) using errcode = '22023';
+  end if;
+
+  select s.reg_grades into v_g from public.kpi_settings s where s.id = 1 for update;
+  if v_g is null or jsonb_typeof(v_g->'grades') <> 'array' then
+    raise exception 'INPUT: the Regional grades are not set up yet.' using errcode = '22023';
+  end if;
+  v_staff := case when jsonb_typeof(v_g->'staff') = 'object' then v_g->'staff' else '{}'::jsonb end;
+  if v_grade is null then
+    v_staff := v_staff - v_ids;
+  else
+    v_staff := v_staff || (select jsonb_object_agg(i, v_grade) from unnest(v_ids) i);
+  end if;
+
+  update public.kpi_settings set
+    reg_grades = jsonb_set(v_g - 'branches', '{staff}', v_staff, true),
+    updated_by = app.label(),
+    updated_at = now()
+  where id = 1
+  returning * into r;
+
+  select g->>'name' into v_name from jsonb_array_elements(v_g->'grades') g where g->>'id' = v_grade;
+  insert into public.audit_logs (title, detail, action, target, branch_id)
+  values ('KPI Staff Grade Set',
+          coalesce(v_name || ' (' || v_grade || ')', 'Default grade') || ': ' || array_to_string(v_ids, ', '),
+          'KPI_STAFF_GRADE_SET', 'KPI_SETTINGS', '100');
+  if to_regclass('app.kpi_summary_cache') is not null then delete from app.kpi_summary_cache where true; end if;
+  return to_jsonb(r);
+end $$;
+
+revoke all on function public.kpi_set_staff_grades(jsonb) from public, anon;
+grant execute on function public.kpi_set_staff_grades(jsonb) to authenticated, service_role;
 revoke all on function app.kpi_grade_of(jsonb, text) from public, anon, authenticated;
 revoke all on function app.kpi_targets_staff(jsonb, text) from public, anon, authenticated;
 

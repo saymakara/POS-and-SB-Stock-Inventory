@@ -125,17 +125,31 @@ export interface KpiRegionalGrade {
 }
 export interface KpiRegionalGrades {
   grades: KpiRegionalGrade[];
-  /** branch id -> grade; a branch not listed (and staff with no branch) use `defaultGrade` */
-  branches: Record<string, KpiGradeId>;
+  /** staff id (trimmed, lower case) -> grade, set in Staff Directory; a staff member not listed uses `defaultGrade` */
+  staff: Record<string, KpiGradeId>;
   defaultGrade: KpiGradeId;
 }
 export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
 
-/** The grade of a Regional branch (its own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
-export function kpiGradeForBranch(g: KpiRegionalGrades | null | undefined, branchId: string | null | undefined): KpiRegionalGrade | null {
+/** The key of a staff member in `KpiRegionalGrades.staff`. */
+export const kpiStaffGradeKey = (staffId: string | null | undefined): string => String(staffId ?? '').trim().toLowerCase();
+
+/** The grade set for a staff member in Staff Directory (null = none: the default grade applies). */
+export function kpiOwnGradeId(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiGradeId | null {
+  return (g && g.staff[kpiStaffGradeKey(staffId)]) || null;
+}
+
+/** The grade of a Regional staff member (their own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
+export function kpiGradeForStaff(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiRegionalGrade | null {
   if (!g || !g.grades.length) return null;
-  const id = (branchId && g.branches[String(branchId).trim()]) || g.defaultGrade;
+  const id = kpiOwnGradeId(g, staffId) || g.defaultGrade;
   return g.grades.find((x) => x.id === id) || g.grades[0];
+}
+
+/** The default grade (staff with no grade of their own). */
+export function kpiDefaultGrade(g: KpiRegionalGrades | null | undefined): KpiRegionalGrade | null {
+  if (!g || !g.grades.length) return null;
+  return g.grades.find((x) => x.id === g.defaultGrade) || g.grades[0];
 }
 
 /** A grade's staff target for a period kind. */
@@ -162,15 +176,17 @@ function mapGrades(g: any): KpiRegionalGrades | null {
       staffQuarterlyTarget: Number(x.staff_quarterly_target) || 0,
     }));
   if (!grades.length) return null;
-  const branches: Record<string, KpiGradeId> = {};
-  if (g.branches && typeof g.branches === 'object') {
-    Object.entries(g.branches).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) branches[k] = u; });
+  const staff: Record<string, KpiGradeId> = {};
+  if (g.staff && typeof g.staff === 'object') {
+    Object.entries(g.staff).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) staff[kpiStaffGradeKey(k)] = u; });
   }
   const def = String(g.default || 'A').toUpperCase();
-  return { grades, branches, defaultGrade: isGradeId(def) ? def : 'A' };
+  return { grades, staff, defaultGrade: isGradeId(def) ? def : 'A' };
 }
 
-/** (3 Dec 2026) Save the Regional grades (Super Admin only). */
+const gradesSqlMissing = (m: string) => /kpi_save_regional_grades|kpi_set_staff_grades|schema cache|does not exist/i.test(m);
+
+/** (3 Dec 2026) Save the Regional grade names and targets (Super Admin only); the staff grades are kept. */
 export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
   const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
     p: {
@@ -179,14 +195,28 @@ export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promi
         staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
         staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
       })),
-      branches: g.branches,
       default: g.defaultGrade,
     },
   });
   if (error) {
-    if (/kpi_save_regional_grades|schema cache|does not exist/i.test(error.message)) {
+    if (gradesSqlMissing(error.message)) {
       throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
     }
+    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
+  }
+  const mapped = mapTargets(data);
+  patchCachedKpiTargets(mapped);
+  emitPortalSync(['kpi'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
+/** (3 Dec 2026) Set the grade of staff members in Staff Directory (Super Admin only); null = back to the default grade. */
+export async function setKpiStaffGradesOnServer(staffIds: string[], grade: KpiGradeId | null): Promise<KpiTargets> {
+  const { data, error } = await supabase.rpc('kpi_set_staff_grades', {
+    p: { staff_ids: staffIds.map((x) => String(x).trim()).filter(Boolean), grade },
+  });
+  if (error) {
+    if (gradesSqlMissing(error.message)) throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
     throw new Error(error.message.replace(/^INPUT:\s*/, ''));
   }
   const mapped = mapTargets(data);

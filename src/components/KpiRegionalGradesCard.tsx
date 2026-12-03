@@ -1,11 +1,13 @@
 // (3 Dec 2026) Regional KPI grades: three standards (A, B, C) for Regional staff.
 // A high-potential province (e.g. Siem Reap) and a rural branch (e.g. Ratanakiri) each get their own daily target.
-// The Super Admin renames the grades, sets their targets and gives each Regional branch a grade; points per task
-// do not change (KPI Point Matrix -> Regional points). Everyone else sees the same card, read-only.
+// The Super Admin renames the grades and sets their targets here; each Regional staff member's grade is set in
+// Staff Directory -> Merchant Visit Staff. Points per task do not change (KPI Point Matrix -> Regional points).
+// Everyone else sees the same card, read-only.
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Layers, Loader2, Save, Search, Star, RotateCcw, Pencil } from 'lucide-react';
+import { Layers, Loader2, Save, Star, RotateCcw, Pencil, Users } from 'lucide-react';
 import {
   KPI_GRADE_IDS,
+  kpiOwnGradeId,
   type KpiGradeId,
   type KpiRegionalGrade,
   type KpiRegionalGrades,
@@ -13,21 +15,20 @@ import {
   saveKpiRegionalGradesOnServer,
 } from '../services/kpiService';
 import { useMvStaff } from '../services/mvStaffService';
-import { isPhnomPenhBranch } from '../utils/fieldScope';
 import { GRADE_TONE } from '../utils/kpiGrades';
-import type { Branch } from '../types';
 
 const NF = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const fmt = (n: number) => NF.format(n);
 
 
-const sameGrades = (a: KpiRegionalGrades, b: KpiRegionalGrades) => JSON.stringify(a) === JSON.stringify(b);
+// the staff grades are set in Staff Directory, not here: only names, targets and the default grade count
+const sameGrades = (a: KpiRegionalGrades, b: KpiRegionalGrades) =>
+  JSON.stringify([a.grades, a.defaultGrade]) === JSON.stringify([b.grades, b.defaultGrade]);
 
 interface Props {
   /** Super Admin: may edit */
   canEdit: boolean;
   grades: KpiRegionalGrades;
-  branches: Branch[];
   /** work days of a month (after holidays): monthly = daily × these days */
   effectiveWorkDays: number;
   workingDaysMode: 'mon_fri' | 'mon_sat' | 'custom';
@@ -36,56 +37,23 @@ interface Props {
 }
 
 export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
-  canEdit, grades, branches, effectiveWorkDays, workingDaysMode, onSaved, toast,
+  canEdit, grades, effectiveWorkDays, workingDaysMode, onSaved, toast,
 }: Props) {
   const [form, setForm] = useState<KpiRegionalGrades>(grades);
   const [saving, setSaving] = useState(false);
-  const [q, setQ] = useState('');
-  const [show, setShow] = useState<'ALL' | KpiGradeId | 'NONE'>('ALL');
   useEffect(() => { setForm(grades); }, [grades]);
   const dirty = !sameGrades(form, grades);
 
+  // active Regional staff (Merchant Visit Staff tab) per grade, so the Super Admin sees who a grade applies to
   const mvStaff = useMvStaff();
-  // Regional staff per branch (Merchant Visit Staff tab), so the Super Admin sees who a grade applies to
-  const staffByBranch = useMemo(() => {
-    const m = new Map<string, number>();
+  const counts = useMemo(() => {
+    const c: Record<KpiGradeId | 'NONE', number> = { A: 0, B: 0, C: 0, NONE: 0 };
     (mvStaff?.staff || []).forEach((s) => {
       if (!s.active || !s.inSheet || s.region !== 'Regional') return;
-      const k = s.branchId || '';
-      m.set(k, (m.get(k) || 0) + 1);
-    });
-    return m;
-  }, [mvStaff]);
-
-  const regionalBranches = useMemo(
-    () => branches
-      .filter((b) => b.id !== '100' && !isPhnomPenhBranch(b))
-      .sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
-    [branches]
-  );
-
-  const gradeOf = (branchId: string): KpiGradeId | null => form.branches[branchId] || null;
-  const counts = useMemo(() => {
-    const c: Record<KpiGradeId | 'NONE', { branches: number; staff: number }> = {
-      A: { branches: 0, staff: 0 }, B: { branches: 0, staff: 0 }, C: { branches: 0, staff: 0 }, NONE: { branches: 0, staff: 0 },
-    };
-    regionalBranches.forEach((b) => {
-      const g = form.branches[b.id] || 'NONE';
-      c[g].branches += 1;
-      c[g].staff += staffByBranch.get(b.id) || 0;
+      c[kpiOwnGradeId(grades, s.staffId) || 'NONE'] += 1;
     });
     return c;
-  }, [regionalBranches, form.branches, staffByBranch]);
-  const noBranchStaff = staffByBranch.get('') || 0;
-
-  const shownBranches = useMemo(() => {
-    const qq = q.trim().toLowerCase();
-    return regionalBranches.filter((b) => {
-      const g = form.branches[b.id] || 'NONE';
-      if (show !== 'ALL' && g !== show) return false;
-      return !qq || `${b.id} ${b.name}`.toLowerCase().includes(qq);
-    });
-  }, [regionalBranches, form.branches, q, show]);
+  }, [mvStaff, grades]);
 
   const setGrade = (id: KpiGradeId, patch: Partial<KpiRegionalGrade>) =>
     setForm((prev) => ({ ...prev, grades: prev.grades.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
@@ -101,13 +69,6 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
     const m = Math.max(0, Number(raw) || 0);
     setGrade(id, { staffMonthlyTarget: m, staffQuarterlyTarget: m * 3 });
   };
-
-  const assign = (branchIds: string[], g: KpiGradeId | null) =>
-    setForm((prev) => {
-      const next = { ...prev.branches };
-      branchIds.forEach((id) => { if (g) next[id] = g; else delete next[id]; });
-      return { ...prev, branches: next };
-    });
 
   const save = async () => {
     if (saving) return;
@@ -139,7 +100,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
             <span>Regional KPI grades</span>
           </div>
           <p className="text-[11.5px] text-slate-500 mt-0.5 max-w-2xl">
-            Each Regional branch has a grade. Its staff must reach that grade&apos;s target; the points per task are the same for all grades.
+            Each Regional staff member has a grade and must reach that grade&apos;s target; the points per task are the same for all grades.
             {canEdit && <> Click a grade name to rename it (up to 40 characters).</>}
           </p>
         </div>
@@ -201,7 +162,7 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
                   <span className="flex-1 min-w-0 text-[13px] font-semibold text-slate-900 truncate">{g.name}</span>
                 )}
                 {isDefault && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600" title="Branches with no grade use this grade">
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600" title="Staff with no grade use this grade">
                     <Star className="w-3 h-3" aria-hidden /> Default
                   </span>
                 )}
@@ -236,10 +197,9 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
 
               <div className="flex items-center justify-between text-[11px] text-slate-500">
                 <span data-kpi-grade-count={g.id}>
-                  <strong className="text-slate-700">{n.branches}</strong> branch{n.branches === 1 ? '' : 'es'}
-                  {n.staff > 0 && <> · <strong className="text-slate-700">{n.staff}</strong> staff</>}
-                  {isDefault && counts.NONE.branches > 0 && (
-                    <span className="text-slate-400" data-kpi-grade-default-count> + {counts.NONE.branches} by default</span>
+                  <strong className="text-slate-700">{n}</strong> staff
+                  {isDefault && counts.NONE > 0 && (
+                    <span className="text-slate-400" data-kpi-grade-default-count> + {counts.NONE} by default</span>
                   )}
                 </span>
                 <span className="tabular-nums">Week {fmt(g.staffWeeklyTarget)} · Qtr {fmt(g.staffQuarterlyTarget)}</span>
@@ -249,9 +209,9 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
         })}
       </div>
 
-      {/* default grade */}
+      {/* default grade + where the staff grades are set */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-600">
-        <span>Branches with no grade{noBranchStaff > 0 ? ` and Regional staff with no branch (${noBranchStaff})` : ''} use</span>
+        <span>Staff with no grade use</span>
         {canEdit ? (
           <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden" role="radiogroup" aria-label="Default grade">
             {KPI_GRADE_IDS.map((id) => {
@@ -274,110 +234,16 @@ export const KpiRegionalGradesCard = memo(function KpiRegionalGradesCard({
         ) : (
           <strong className="text-slate-800">{defaultName}</strong>
         )}
-        {counts.NONE.branches > 0 && (
-          <span className="text-slate-500">· {counts.NONE.branches} branch{counts.NONE.branches === 1 ? '' : 'es'} not graded yet</span>
+        {counts.NONE > 0 && (
+          <span className="text-slate-500" data-kpi-grade-ungraded>· {counts.NONE} Regional staff not graded yet</span>
         )}
       </div>
-
-      {/* branch → grade */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden" data-kpi-grade-branches>
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-100">
-          <div className="relative flex-1 min-w-[160px] max-w-xs">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden />
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search branch code or name"
-              aria-label="Search Regional branches"
-              className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-violet-400 outline-none"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Show branches">
-            {(['ALL', ...KPI_GRADE_IDS, 'NONE'] as const).map((k) => {
-              const on = show === k;
-              const label = k === 'ALL' ? `All ${regionalBranches.length}`
-                : k === 'NONE' ? `Not graded ${counts.NONE.branches}`
-                : `${k} ${counts[k].branches}`;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  data-kpi-grade-filter={k}
-                  onClick={() => setShow(k)}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-pointer ${on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-          {canEdit && shownBranches.length > 1 && (
-            <div className="flex items-center gap-1 ml-auto text-[11px] text-slate-500">
-              <span>Set {shownBranches.length} shown to</span>
-              {KPI_GRADE_IDS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  data-kpi-grade-bulk={id}
-                  onClick={() => assign(shownBranches.map((b) => b.id), id)}
-                  className={`w-6 h-6 rounded-md text-[11px] font-bold cursor-pointer border ${GRADE_TONE[id].ring} ${GRADE_TONE[id].soft} ${GRADE_TONE[id].text} hover:brightness-95`}
-                  title={`Give the ${shownBranches.length} branches shown ${form.grades.find((g) => g.id === id)?.name || id}`}
-                >
-                  {id}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <ul className="max-h-[340px] overflow-y-auto divide-y divide-slate-100">
-          {shownBranches.length === 0 && (
-            <li className="px-3 py-6 text-center text-xs text-slate-500">
-              {regionalBranches.length === 0 ? 'No Regional branch in the branch list.' : 'No branch matches.'}
-            </li>
-          )}
-          {shownBranches.map((b) => {
-            const g = gradeOf(b.id);
-            const staff = staffByBranch.get(b.id) || 0;
-            return (
-              <li key={b.id} className="flex items-center gap-3 px-3 py-1.5" data-kpi-grade-branch={b.id}>
-                <span className="w-10 shrink-0 tabular-nums text-[11.5px] text-slate-500">{b.id}</span>
-                <span className="flex-1 min-w-0 truncate text-[12.5px] text-slate-800">{b.name}</span>
-                <span className="hidden sm:inline text-[11px] text-slate-400 tabular-nums w-14 text-right">{staff ? `${staff} staff` : ''}</span>
-                {canEdit ? (
-                  <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden shrink-0" role="radiogroup" aria-label={`Grade of ${b.name}`}>
-                    {KPI_GRADE_IDS.map((id) => {
-                      const on = g === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          data-kpi-grade-pick={`${b.id}-${id}`}
-                          onClick={() => assign([b.id], on ? null : id)}
-                          title={on ? 'Click again to clear (the default grade applies)' : (form.grades.find((x) => x.id === id)?.name || id)}
-                          className={`w-8 py-0.5 text-[11.5px] font-bold cursor-pointer border-r last:border-r-0 border-slate-200 transition-colors ${on ? GRADE_TONE[id].active : 'bg-white text-slate-500 hover:bg-slate-50'}`}
-                        >
-                          {id}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : g ? (
-                  <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${GRADE_TONE[g].soft} ${GRADE_TONE[g].text}`}>
-                    {form.grades.find((x) => x.id === g)?.name || g}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-slate-400">Default ({defaultName})</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+      <div className="flex items-start gap-2 rounded-xl border border-violet-100 bg-violet-50/60 px-3 py-2 text-[12px] text-violet-900" data-kpi-grade-where>
+        <Users className="w-4 h-4 mt-0.5 shrink-0 text-violet-600" aria-hidden />
+        <span>
+          Each staff member&apos;s grade is set in <strong className="font-semibold">Staff Directory › Merchant Visit Staff</strong>
+          {' '}(Regional tab, <strong className="font-semibold">KPI Grade</strong> column){canEdit ? '' : ' by a Super Admin'}.
+        </span>
       </div>
     </div>
   );
