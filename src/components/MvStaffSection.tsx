@@ -264,7 +264,7 @@ export const MvStaffSection: React.FC<{
                 region === t.id ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {t.id !== 'ALL' && <MapPin className={`w-3 h-3 ${t.id === 'Regional' ? 'text-violet-500' : 'text-sky-600'}`} aria-hidden />}
+              {t.id !== 'ALL' && <MapPin className={`w-3 h-3 ${t.id === 'Regional' ? 'text-slate-400' : 'text-sky-600'}`} aria-hidden />}
               {t.label} <span className="tabular-nums text-slate-500">{t.n}</span>
             </button>
           ))}
@@ -364,7 +364,7 @@ export const MvStaffSection: React.FC<{
                 </td>
                 <td className="px-3 py-2">
                   <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
-                    s.region === 'Regional' ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-sky-50 text-sky-700 border-sky-200'
+                    s.region === 'Regional' ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-sky-50 text-sky-700 border-sky-200'
                   }`}>
                     <MapPin className="w-3 h-3" aria-hidden />{s.region}
                   </span>

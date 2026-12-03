@@ -137,7 +137,8 @@ async function api(route) {
   await openEdit('20010');
   ok(await dlg.isVisible() && await dlg.locator('[data-level="BRANCH_STAFF"]').getAttribute('aria-checked') === 'true' && !(await dlg.locator('[data-staff-kpi-tl]').isChecked()),
     'Edit: KPI level Branch Staff (default), Team lead off');
-  ok(/HO Support/.test(await dlg.locator('[data-staff-kpi-level]').innerText()) && /Management Level/.test(await dlg.locator('[data-staff-kpi-level]').innerText()), 'the KPI level offers Branch Staff, HO Support, Management Level');
+  ok(/HO Support/.test(await dlg.locator('[data-staff-kpi-level]').innerText()) && /Regional Support/.test(await dlg.locator('[data-staff-kpi-level]').innerText()) && /Management Level/.test(await dlg.locator('[data-staff-kpi-level]').innerText()),
+    'the KPI level offers Branch Staff, HO Support, Regional Support, Management Level');
   await dlg.locator('[data-mv-kpi-telegram]').fill('bad handle');
   await dlg.locator('[data-mv-kpi-save]').click(); await sleep(400);
   ok(/3 to 64 letters/.test(await dlg.innerText()) && !calls.some((c) => c[0] === 'tg_set'), 'a handle with a space: asked to fix, nothing sent');
@@ -167,6 +168,17 @@ async function api(route) {
   const back = calls.filter((c) => c[0] === 'mgmt_set').pop();
   ok(back && back[1].items[0].staff_id === '20012' && back[1].items[0].on === false, 'Save: back to Branch Staff (removed from the list)', back);
   ok(/Branch Staff/.test(await rowOf('20012').locator('[data-kpi-role-cell]').innerText()), 'the row now shows Branch Staff');
+
+  // (3 Dec 2026) 20014: Regional Support
+  await openEdit('20014');
+  await dlg.locator('[data-level="REGIONAL_SUPPORT"]').click();
+  await dlg.locator('[data-mv-kpi-save]').click(); await sleep(1500);
+  const rs = calls.filter((c) => c[0] === 'mgmt_set').pop();
+  ok(rs && rs[1].items[0].staff_id === '20014' && rs[1].items[0].on === true && rs[1].items[0].level === 'REGIONAL_SUPPORT', 'Save: KPI level Regional Support (kpi_management_set)', rs);
+  ok(/Regional Support/.test(await rowOf('20014').locator('[data-kpi-role-cell]').innerText()) && /Regional Support \(KPI level\)/.test(await text()), 'the row shows Regional Support');
+  await openEdit('20014');
+  ok(await dlg.locator('[data-level="REGIONAL_SUPPORT"]').getAttribute('aria-checked') === 'true', 'Edit again: Regional Support selected');
+  await dlg.getByRole('button', { name: 'Cancel' }).click(); await sleep(300);
 
   // edit 20011: remove the team lead and the handle; nothing else changes
   const before = calls.length;

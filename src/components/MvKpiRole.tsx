@@ -17,14 +17,16 @@ import type { Branch } from '../types';
 export const LEVEL_OPTIONS: Array<{ v: StaffKpiLevel; title: string; note: string }> = [
   { v: 'BRANCH_STAFF', title: 'Branch Staff', note: 'Frontline staff at a branch · full KPI target' },
   { v: 'HO_SUPPORT', title: 'HO Support', note: 'Head Office staff supporting the branches · full KPI target' },
+  { v: 'REGIONAL_SUPPORT', title: 'Regional Support', note: 'Staff supporting the Regional branches · full KPI target' },
   { v: 'MANAGEMENT', title: 'Management Level', note: '0 KPI target, non-mandatory · figures shown, not ranked' },
 ];
 export const LEVEL_BADGE: Record<StaffKpiLevel, string> = {
   BRANCH_STAFF: 'bg-slate-50 text-slate-600 border-slate-200',
   HO_SUPPORT: 'bg-teal-50 text-teal-700 border-teal-200',
+  REGIONAL_SUPPORT: 'bg-slate-100 text-slate-600 border-slate-300',
   MANAGEMENT: 'bg-slate-100 text-slate-700 border-slate-300/90',
 };
-export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, BRANCH_STAFF: 2 };
+export const LEVEL_RANK: Record<StaffKpiLevel, number> = { MANAGEMENT: 0, HO_SUPPORT: 1, REGIONAL_SUPPORT: 2, BRANCH_STAFF: 3 };
 const idKey = (x: string) => String(x || '').trim().toLowerCase();
 const splitIds = (s: string) => s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 const sameList = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join(',') === [...y].sort().join(',');
@@ -182,7 +184,7 @@ export const MvKpiRoleDialog: React.FC<{
                 onChange={(e) => setF({ ...f, telegram: e.target.value.replace(/^@+/, '') })} />
             </span>
           </label>
-          <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-staff-kpi-level>
+          <div role="radiogroup" aria-label="KPI level" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" data-staff-kpi-level>
             {LEVEL_OPTIONS.map((o) => {
               const on = f.level === o.v;
               return (
