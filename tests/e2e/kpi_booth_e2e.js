@@ -36,7 +36,7 @@ const route = async (r) => {
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_summary_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_summary') return send(summary());
   if (u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice_lite' || u.pathname === '/rest/v1/rpc/kpi_dashboard_staff_slice') { const s = summary(); return send({ rules: s.rules, targets: s.targets, staff: s.staff }); }
   if (u.pathname === '/rest/v1/kpi_point_rules') return send(rules);
-  if (u.pathname === '/rest/v1/rpc/kpi_management_list') return send([{ staff_id: '20014', staff_name: 'STAFF Number14', level: 'MANAGEMENT' }]);
+  if (u.pathname === '/rest/v1/rpc/kpi_management_list') return send([{ staff_id: '20014', staff_name: 'STAFF Number14', level: 'MANAGEMENT' }, { staff_id: '20013', staff_name: 'STAFF Number13', level: 'SPECIAL_SHIFT' }]);
   return S.api(r);
 };
 (async () => {
@@ -70,6 +70,9 @@ const route = async (r) => {
   if (await staffTab.count()) { await staffTab.click().catch(() => {}); await sleep(800); }
   const rowText = await p.locator('main button', { hasText: 'STAFF Number10' }).filter({ hasText: 'Branch 110' }).filter({ hasText: 'Officer' }).first().innerText().catch(() => '');
   ok(/30/.test(rowText), 'Booth staff (49.2 own points) total stays 30', rowText);
+  // (3 Dec 2026) KPI role Special Shift: the staff member shows under "100 Special Shift", position Special Shift
+  const ssRow = await p.locator('main button', { hasText: 'STAFF Number13' }).first().innerText().catch(() => '');
+  ok(/Special Shift/.test(ssRow) && /(^|\D)100(\D|$)/.test(ssRow) && !/Special Shift Branch|Branch 1\d\d/.test(ssRow), 'Special Shift staff shown as "100 Special Shift"', ssRow);
   ok(!/−|-\d/.test(rowText) && (rowText.match(/(^|\n)30(\n|$)/g) || []).length >= 2, 'Booth staff: Booth Event column shows the real booth points 30 (no minus); KHQR at the booth counted there', rowText);
   // (27 Nov 2026) staff table: names, branches and Status labels are not cut off
   const cut = await p.evaluate(() => Array.from(document.querySelectorAll('main [class*="24px_minmax(1"]')).flatMap((row) => Array.from(row.querySelectorAll('span'))).filter((el) => el.children.length === 0 && el.innerText.trim() && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden').map((el) => el.innerText).slice(0, 5));

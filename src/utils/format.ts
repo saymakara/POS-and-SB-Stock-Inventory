@@ -38,6 +38,7 @@ export function formatBranchName(name?: string | null): string {
   const clean = name.replace(/^Code\s+\d+\s*[·-]\s*/i, '').trim();
   if (!clean || clean.toLowerCase() === 'unassigned') return 'Unassigned';
   if (/^head\s*office(\s+branch)?$/i.test(clean)) return 'Head Office'; // (3 Dec 2026) Head Office is not a branch
+  if (/^special\s+shift$/i.test(clean)) return 'Special Shift'; // (3 Dec 2026) nor is Special Shift (code 100)
   if (/^Branch\s+\d+/i.test(clean) || /\bbranch$/i.test(clean)) {
     return clean;
   }

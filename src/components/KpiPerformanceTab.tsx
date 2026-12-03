@@ -18,7 +18,7 @@ import { useLatestFn } from '../utils/useLatestFn';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import { ExportCsvButton } from './ExportCsvButton';
 import { downloadCsv } from '../utils/exportCsv';
-import { getHoSupportSet, getRegionalSupportSet, getManagementExemptSet, isStaffManagementExempt, KPI_MANAGEMENT_EXEMPT_EVENT, loadManagementList, watchManagementList } from '../utils/kpiManagementUtils';
+import { getHoSupportSet, getRegionalSupportSet, getSpecialShiftSet, getManagementExemptSet, isStaffManagementExempt, KPI_MANAGEMENT_EXEMPT_EVENT, loadManagementList, watchManagementList } from '../utils/kpiManagementUtils';
 import { fetchTeamLeads } from '../services/kpiTeamLeadService';
 import { getCachedStaff, loadStaff, onStaffList } from '../services/staffCache';
 import type { StaffAccount } from '../services/supabaseService';
@@ -414,6 +414,7 @@ function cleanBranchName(name: string, _stripSuffix = false): string {
     .trim();
   if (!base || base.toLowerCase() === 'unassigned') return 'Unassigned';
   if (/^head\s*office(\s+branch)?$/i.test(base)) return 'Head Office'; // (3 Dec 2026) Head Office is not a branch
+  if (/^special\s+shift$/i.test(base)) return 'Special Shift'; // (3 Dec 2026) nor is Special Shift (code 100)
   if (/^Branch\s+\d+/i.test(base) || /\bbranch$/i.test(base)) {
     return base;
   }
@@ -1315,8 +1316,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const hoSet = useMemo(() => getHoSupportSet(), [exemptVersion]);
   // (3 Dec 2026) Regional Support (Merchant Visit Staff -> KPI role): full target, shown as "Regional Support"
   const regSupSet = useMemo(() => getRegionalSupportSet(), [exemptVersion]);
+  // (3 Dec 2026) Special Shift (Merchant Visit Staff -> KPI role): full target, shown as "100 Special Shift"
+  const specialShiftSet = useMemo(() => getSpecialShiftSet(), [exemptVersion]);
   const supportLabel = useCallback((id?: string | null, name?: string | null): string =>
-    (isStaffManagementExempt(id, name, hoSet) ? 'HO Support' : isStaffManagementExempt(id, name, regSupSet) ? 'Regional Support' : ''), [hoSet, regSupSet]);
+    (isStaffManagementExempt(id, name, hoSet) ? 'HO Support' : isStaffManagementExempt(id, name, regSupSet) ? 'Regional Support'
+      : isStaffManagementExempt(id, name, specialShiftSet) ? 'Special Shift' : ''), [hoSet, regSupSet, specialShiftSet]);
   // Active Team Leads (Staff Directory -> KPI role -> Team lead)
   const [teamLeadSet, setTeamLeadSet] = useState<Set<string>>(() => new Set());
   useEffect(() => {
@@ -1893,11 +1897,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const isHoSupport = !isManagement && isStaffManagementExempt(s.staffId, s.staffName, hoSet);
         const isRegSupport = !isManagement && !isHoSupport && isStaffManagementExempt(s.staffId, s.staffName, regSupSet);
         const isTeamLead = isStaffManagementExempt(s.staffId, s.staffName, teamLeadSet);
-        const position = meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : isRegSupport ? 'Regional Support' : 'MS Officer');
+        const isSpecialShift = !isManagement && !isHoSupport && !isRegSupport && isStaffManagementExempt(s.staffId, s.staffName, specialShiftSet);
+        const position = isSpecialShift ? 'Special Shift' : meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : isRegSupport ? 'Regional Support' : 'MS Officer');
 
         const isRegional = regionalKeys.has(s.staffId || s.staffName.toLowerCase());
         const pts = computeKpiPoints(s, rmFor(isRegional), SPLIT_BOOTH);
-        const canonicalBranchName = branchNameMap.get(s.branchId) || s.branchName || s.branchId;
+        const canonicalBranchName = isSpecialShift ? 'Special Shift' : branchNameMap.get(s.branchId) || s.branchName || s.branchId;
         const totalSubmitted = s.posSubmitted + s.sbSubmitted + pts.khqrTasks + s.ccSubmitted;
         const totalIssues = s.posRejected + s.sbRejected + s.khqrFailed + s.ccRejected;
         const qualityPct = totalSubmitted > 0 ? Math.max(0, Math.round(((totalSubmitted - totalIssues) / totalSubmitted) * 100)) : 100;
@@ -1908,6 +1913,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           isHoSupport,
           isRegSupport,
           isTeamLead,
+          ...(isSpecialShift ? { branchId: '100' } : {}),
           branchName: canonicalBranchName,
           isPP: !isRegional,
           isRegional,
@@ -1970,7 +1976,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (a.isManagement !== b.isManagement) return a.isManagement ? 1 : -1;
         return a.staffName.localeCompare(b.staffName);
       });
-  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, teamLeadSet, pacingInfo]);
+  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, specialShiftSet, teamLeadSet, pacingInfo]);
 
   // (3 Dec 2026) the grades of each branch's Regional field staff: a branch's Regional target is the sum of theirs
   const regBranchGrades = useMemo(() => {
@@ -3773,13 +3779,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const isHoSupport = !isManagement && isStaffManagementExempt(empIdRaw, nameRaw, hoSet);
         const isRegSupport = !isManagement && !isHoSupport && isStaffManagementExempt(empIdRaw, nameRaw, regSupSet);
         const isTeamLead = isStaffManagementExempt(empIdRaw, nameRaw, teamLeadSet);
-        const position = positionRaw || meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : isRegSupport ? 'Regional Support' : 'MS Officer');
-        const branchId = branchIdRaw || 'UNASSIGNED';
+        const isSpecialShift = !isManagement && !isHoSupport && !isRegSupport && isStaffManagementExempt(empIdRaw, nameRaw, specialShiftSet);
+        const position = isSpecialShift ? 'Special Shift' : positionRaw || meta?.position || (isManagement ? 'Management' : isHoSupport ? 'HO Support' : isRegSupport ? 'Regional Support' : 'MS Officer');
+        const branchId = isSpecialShift ? '100' : branchIdRaw || 'UNASSIGNED';
         entry = {
           staffId: empIdRaw,
           staffName: nameRaw || empIdRaw,
           branchId,
-          branchName: branchNameMap.get(branchId) || branchNameRaw || branchId,
+          branchName: isSpecialShift ? 'Special Shift' : branchNameMap.get(branchId) || branchNameRaw || branchId,
           position,
           isManagement,
           isHoSupport,
@@ -4111,6 +4118,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     exemptSet,
     hoSet,
     regSupSet,
+    specialShiftSet,
     teamLeadSet,
     branchNameMap,
     branches,

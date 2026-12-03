@@ -180,6 +180,15 @@ async function api(route) {
   ok(await dlg.locator('[data-level="REGIONAL_SUPPORT"]').getAttribute('aria-checked') === 'true', 'Edit again: Regional Support selected');
   await dlg.getByRole('button', { name: 'Cancel' }).click(); await sleep(300);
 
+  // (3 Dec 2026) 20015: Special Shift
+  await openEdit('20015');
+  ok(/Special Shift/.test(await dlg.locator('[data-staff-kpi-level]').innerText()), 'the KPI level offers Special Shift');
+  await dlg.locator('[data-level="SPECIAL_SHIFT"]').click();
+  await dlg.locator('[data-mv-kpi-save]').click(); await sleep(1500);
+  const ss = calls.filter((c) => c[0] === 'mgmt_set').pop();
+  ok(ss && ss[1].items[0].staff_id === '20015' && ss[1].items[0].on === true && ss[1].items[0].level === 'SPECIAL_SHIFT', 'Save: KPI level Special Shift (kpi_management_set)', ss);
+  ok(/Special Shift/.test(await rowOf('20015').locator('[data-kpi-role-cell]').innerText()), 'the row shows Special Shift');
+
   // edit 20011: remove the team lead and the handle; nothing else changes
   const before = calls.length;
   await openEdit('20011');

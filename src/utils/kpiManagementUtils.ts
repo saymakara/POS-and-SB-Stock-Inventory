@@ -13,8 +13,9 @@ import { emitPortalSync, onPortalSync } from './portalSync';
 
 /** (28 Nov 2026) KPI level set in the Staff Directory. Branch Staff is the default and is not stored. */
 /** (3 Dec 2026) REGIONAL_SUPPORT: staff supporting the Regional branches, full KPI target (needs 20261203_09) */
-export type StaffKpiLevel = 'BRANCH_STAFF' | 'HO_SUPPORT' | 'REGIONAL_SUPPORT' | 'MANAGEMENT';
-export const KPI_LEVEL_LABEL: Record<StaffKpiLevel, string> = { BRANCH_STAFF: 'Branch Staff', HO_SUPPORT: 'HO Support', REGIONAL_SUPPORT: 'Regional Support', MANAGEMENT: 'Management' };
+/** (3 Dec 2026) SPECIAL_SHIFT: Special Shift staff, full KPI target, shown under "100 Special Shift" (needs 20261203_12) */
+export type StaffKpiLevel = 'BRANCH_STAFF' | 'HO_SUPPORT' | 'REGIONAL_SUPPORT' | 'SPECIAL_SHIFT' | 'MANAGEMENT';
+export const KPI_LEVEL_LABEL: Record<StaffKpiLevel, string> = { BRANCH_STAFF: 'Branch Staff', HO_SUPPORT: 'HO Support', REGIONAL_SUPPORT: 'Regional Support', SPECIAL_SHIFT: 'Special Shift', MANAGEMENT: 'Management' };
 
 export interface ManagementExemptStaff {
   staffId: string;
@@ -36,7 +37,7 @@ const readJson = (key: string): unknown => {
 const clean = (x: unknown): ManagementExemptStaff[] =>
   (Array.isArray(x) ? x : [])
     .map((r: any) => ({ staffId: String(r?.staffId ?? r?.staff_id ?? '').trim(), staffName: String(r?.staffName ?? r?.staff_name ?? '').trim(),
-      level: (['HO_SUPPORT', 'REGIONAL_SUPPORT'].includes(String(r?.level || '').toUpperCase()) ? String(r.level).toUpperCase() : 'MANAGEMENT') as ManagementExemptStaff['level'],
+      level: (['HO_SUPPORT', 'REGIONAL_SUPPORT', 'SPECIAL_SHIFT'].includes(String(r?.level || '').toUpperCase()) ? String(r.level).toUpperCase() : 'MANAGEMENT') as ManagementExemptStaff['level'],
       updatedBy: r?.updatedBy ?? r?.updated_by ?? null, updatedAt: r?.updatedAt ?? r?.updated_at ?? null }))
     .filter((r) => r.staffId || r.staffName);
 
@@ -55,6 +56,7 @@ const isMissing = (m: string) => /kpi_management|PGRST202|does not exist|schema 
 export const MANAGEMENT_SETUP_MSG = 'The database needs the update 20261128_01_sb_maintenance_and_staff_roles.sql first.';
 export const LEVEL_SETUP_MSG = 'HO Support needs the database update 20261128_02_staff_kpi_level.sql first.';
 export const REGIONAL_SUPPORT_SETUP_MSG = 'Regional Support needs the database update 20261203_09_kpi_level_regional_support.sql first.';
+export const SPECIAL_SHIFT_SETUP_MSG = 'Special Shift needs the database update 20261203_12_kpi_level_special_shift.sql first.';
 
 /** The current list (memory). Call loadManagementList() to refresh it from the server. */
 export function getManagementExemptStaff(): ManagementExemptStaff[] {
@@ -98,7 +100,7 @@ export function getStaffKpiLevel(staffId?: string | null, staffName?: string | n
  */
 export async function setManagementLevel(items: Array<{ staffId: string; staffName?: string; on: boolean; level?: StaffKpiLevel }>): Promise<void> {
   if (!items.length) return;
-  if (items.some((i) => i.on && (i.level === 'HO_SUPPORT' || i.level === 'REGIONAL_SUPPORT')) && !serverHasLevels) {
+  if (items.some((i) => i.on && (i.level === 'HO_SUPPORT' || i.level === 'REGIONAL_SUPPORT' || i.level === 'SPECIAL_SHIFT')) && !serverHasLevels) {
     await loadManagementList(true).catch(() => undefined);
     if (!serverHasLevels) {
       // an empty list says nothing about the server version: ask the function itself with an empty change
@@ -112,6 +114,7 @@ export async function setManagementLevel(items: Array<{ staffId: string; staffNa
       on: i.on && i.level !== 'BRANCH_STAFF', level: i.level && i.level !== 'BRANCH_STAFF' ? i.level : 'MANAGEMENT' })) },
   });
   if (error) {
+    if (/Unknown KPI level: SPECIAL_SHIFT/i.test(error.message) || (/kpi_management_staff_level_chk/i.test(error.message) && items.some((i) => i.on && i.level === 'SPECIAL_SHIFT'))) throw new Error(SPECIAL_SHIFT_SETUP_MSG);
     if (/Unknown KPI level: REGIONAL_SUPPORT|kpi_management_staff_level_chk/i.test(error.message)) throw new Error(REGIONAL_SUPPORT_SETUP_MSG);
     throw new Error(isMissing(error.message) ? MANAGEMENT_SETUP_MSG : error.message);
   }
@@ -154,6 +157,10 @@ export function getHoSupportSet(): Set<string> {
 /** (3 Dec 2026) Regional Support staff: full KPI target, shown as "Regional Support" on the KPI page. */
 export function getRegionalSupportSet(): Set<string> {
   return levelSet('REGIONAL_SUPPORT');
+}
+/** (3 Dec 2026) Special Shift staff: full KPI target, shown under "100 Special Shift" on the KPI page. */
+export function getSpecialShiftSet(): Set<string> {
+  return levelSet('SPECIAL_SHIFT');
 }
 function levelSet(level: ManagementExemptStaff['level']): Set<string> {
   const set = new Set<string>();
