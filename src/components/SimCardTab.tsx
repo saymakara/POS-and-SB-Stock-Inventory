@@ -30,6 +30,7 @@ import {
 } from './PillMotion';
 import { buildPpDirectoryScope } from '../utils/fieldScope';
 import { getCachedStaff, onStaffList } from '../services/staffCache';
+import { useMvStaff } from '../services/mvStaffService';
 import { onPortalSync } from '../utils/portalSync';
 import type { StaffAccount } from '../services/supabaseService';
 
@@ -98,10 +99,11 @@ const SimCardTabComponent: React.FC<{
   const [managingSim, setManagingSim] = useState<MaterialSerial | null>(null);
   const [cachedStaff, setCachedStaff] = useState<StaffAccount[] | null>(() => getCachedStaff());
   useEffect(() => onStaffList(setCachedStaff), []);
+  const mvStaff = useMvStaff();                                        // (3 Dec 2026) Merchant Visit Staff = the staff list
 
   const ppScope = useMemo(
-    () => buildPpDirectoryScope(branches, users, cachedStaff),
-    [branches, users, cachedStaff]
+    () => buildPpDirectoryScope(branches, users, cachedStaff, { mvStaff: mvStaff?.staff }),
+    [branches, users, cachedStaff, mvStaff]
   );
 
   const isRowInScope = useCallback((r: MaterialSerial): boolean => {

@@ -757,7 +757,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                                   {b.staffList.length === 0 ? (
                                     <div className="text-xs text-slate-400 py-3 text-center">
                                       {strictDirectoryStaff
-                                        ? 'No active Phnom Penh staff assigned in Staff Directory.'
+                                        ? 'No active Phnom Penh staff at this branch in Merchant Visit Staff.'
                                         : `No dedicated IAM accounts assigned. Default staff: ${(b.staff || []).join(', ') || 'Branch Officer'}`}
                                     </div>
                                   ) : (
@@ -1198,7 +1198,7 @@ export const BranchesTab: React.FC<BranchesTabProps> = ({
                         {inspectedBranch.staffList.length === 0 ? (
                           <div className="text-xs text-slate-500 p-4 border border-slate-200/80 dark:border-slate-800 rounded-xl bg-white dark:bg-[#121620] text-center shadow-2xs">
                             {strictDirectoryStaff
-                              ? 'No active Phnom Penh staff assigned in Staff Directory.'
+                              ? 'No active Phnom Penh staff at this branch in Merchant Visit Staff.'
                               : `No IAM users assigned to this branch. Default staff: ${(inspectedBranch.staff || []).join(', ') || 'Branch Officer'}`}
                           </div>
                         ) : (
