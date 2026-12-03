@@ -3,16 +3,25 @@
  * mirrored in the portal. KPI Performance and the Dashboard count every staff member of this list.
  * "Sync from Merchant Visit" asks the app to send its Staff tab now (its 5-minute timer does it; this page follows).
  * The app also sends it by itself whenever the Staff tab changes. No portal sign-in is created for these staff.
+ * (3 Dec 2026) KPI Grade: each Regional staff member's grade (A / B / C, named in Settings -> KPI -> Regional),
+ * set here by a Super Admin; no grade = the default grade.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, MapPin, RefreshCw, Search, Smartphone, UserCheck } from 'lucide-react';
 import { fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
+import {
+  KPI_GRADE_IDS, fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
+  type KpiGradeId, type KpiRegionalGrades,
+} from '../services/kpiService';
+import { onPortalSync } from '../utils/portalSync';
+import { GRADE_TONE } from '../utils/kpiGrades';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
 import { useSort, SortTh } from '../utils/sort';
 import type { Branch } from '../types';
 
 type RegionTab = 'ALL' | 'Phnom Penh' | 'Regional';
+type GradeShow = 'ALL' | KpiGradeId | 'NONE';
 const POLL_MS = 20_000;
 const WAIT_MS = 8 * 60_000;
 
@@ -25,12 +34,29 @@ const fmtWhen = (iso: string | null): string => {
 
 export const MvStaffSection: React.FC<{
   isAdmin: boolean;
+  /** (3 Dec 2026) Super Admin: may set the KPI grade of Regional staff */
+  isSuperAdmin?: boolean;
   branches: Branch[];
   portalEmpIds: Set<string>;
   triggerToast: (m: string) => void;
-}> = ({ isAdmin, branches, portalEmpIds, triggerToast }) => {
+}> = ({ isAdmin, isSuperAdmin = false, branches, portalEmpIds, triggerToast }) => {
   const data = useMvStaff();
   const [region, setRegion] = useState<RegionTab>('ALL');
+  // (3 Dec 2026) Regional KPI grades (null: the SQL of 3 Dec 2026 is not run - no KPI Grade column)
+  const [grades, setGrades] = useState<KpiRegionalGrades | null>(() => getCachedKpiSettings()?.targets?.regionalGrades || null);
+  const [gradeShow, setGradeShow] = useState<GradeShow>('ALL');
+  const [gradeBusy, setGradeBusy] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void fetchFastKpiSettings().then((d) => { if (alive) setGrades(d?.targets?.regionalGrades || null); }).catch(() => undefined);
+    };
+    load();
+    const off = onPortalSync('kpi', () => { if (alive) setGrades(getCachedKpiSettings()?.targets?.regionalGrades || null); });
+    return () => { alive = false; off(); };
+  }, []);
+  const gradeName = useCallback((id: KpiGradeId) => grades?.grades.find((g) => g.id === id)?.name || `Grade ${id}`, [grades]);
+  const gradeIdOf = useCallback((s: MvStaff): KpiGradeId | 'NONE' => kpiOwnGradeId(grades, s.staffId) || 'NONE', [grades]);
   const [q, setQ] = useState('');
   const [showRemoved, setShowRemoved] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);         // requested_at we wait for
@@ -53,25 +79,60 @@ export const MvStaffSection: React.FC<{
       removed: all.length - live.length,
     };
   }, [all]);
+  const gradeCounts = useMemo(() => {
+    const c: Record<GradeShow, number> = { ALL: 0, A: 0, B: 0, C: 0, NONE: 0 };
+    all.forEach((s) => {
+      if (!s.inSheet || s.region !== 'Regional') return;
+      c.ALL += 1;
+      c[gradeIdOf(s)] += 1;
+    });
+    return c;
+  }, [all, gradeIdOf]);
+  const gradesOn = !!grades && counts.reg + (showRemoved ? counts.removed : 0) > 0;
 
   const matched = useMemo(() => {
     const qq = q.trim().toLowerCase();
     return all.filter((s) => {
       if (!showRemoved && !s.inSheet) return false;
       if (region !== 'ALL' && s.region !== region) return false;
+      if (grades && gradeShow !== 'ALL' && region !== 'Phnom Penh' && (s.region !== 'Regional' || gradeIdOf(s) !== gradeShow)) return false;
       if (!qq) return true;
       return `${s.staffId} ${s.name} ${s.branchText} ${s.branchId} ${branchName.get(s.branchId) || ''} ${s.supervisor} ${s.region}`.toLowerCase().includes(qq);
     });
-  }, [all, q, region, showRemoved, branchName]);
+  }, [all, q, region, showRemoved, branchName, grades, gradeShow, gradeIdOf]);
 
   const { sorted, sort, toggle } = useSort<MvStaff>(matched, {
     id: (s) => s.staffId,
     name: (s) => s.name,
     branch: (s) => branchName.get(s.branchId) || s.branchText,
     region: (s) => s.region,
+    grade: (s) => (s.region === 'Regional' ? (gradeIdOf(s) === 'NONE' ? 'Z' : gradeIdOf(s)) : '~'),
     status: (s) => (s.inSheet ? (s.active ? 'Active' : 'Inactive') : 'Removed'),
   });
-  const pg = usePager(sorted.length, [q, region, showRemoved]);
+  const pg = usePager(sorted.length, [q, region, showRemoved, gradeShow]);
+
+  // (3 Dec 2026) set the grade of one or more Regional staff (null: back to the default grade)
+  const setGrade = useCallback(async (ids: string[], g: KpiGradeId | null) => {
+    if (!ids.length) return;
+    setGradeBusy((prev) => new Set([...prev, ...ids]));
+    try {
+      const t = await setKpiStaffGradesOnServer(ids, g);
+      setGrades(t.regionalGrades || null);
+      const who = ids.length === 1 ? (all.find((s) => s.staffId === ids[0])?.name || ids[0]) : `${ids.length} staff`;
+      triggerToast(g ? `KPI grade: ${who} → ${g} · ${gradeName(g)}` : `KPI grade: ${who} → default grade (${gradeName(grades?.defaultGrade || 'A')})`);
+    } catch (e) {
+      triggerToast(`Could not set the KPI grade: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setGradeBusy((prev) => { const n = new Set(prev); ids.forEach((id) => n.delete(id)); return n; });
+    }
+  }, [all, gradeName, grades?.defaultGrade, triggerToast]);
+  const shownRegional = useMemo(() => sorted.filter((s) => s.region === 'Regional' && s.inSheet), [sorted]);
+  const setGradeForShown = (g: KpiGradeId) => {
+    const ids = shownRegional.map((s) => s.staffId);
+    if (!ids.length) return;
+    if (ids.length > 1 && !window.confirm(`Give the ${ids.length} Regional staff shown the KPI grade ${g} · ${gradeName(g)}?`)) return;
+    void setGrade(ids, g);
+  };
 
   const stopPoll = () => {
     if (pollRef.current) window.clearInterval(pollRef.current);
@@ -217,14 +278,60 @@ export const MvStaffSection: React.FC<{
         )}
       </div>
 
+      {/* (3 Dec 2026) KPI Grade of Regional staff: filter, and (Super Admin) give the staff shown a grade */}
+      {gradesOn && region !== 'Phnom Penh' && (
+        <div className="px-5 pb-3 flex flex-wrap items-center gap-2 text-[11.5px]" data-mv-grade-bar>
+          <span className="text-slate-500">KPI Grade</span>
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Show Regional staff by KPI grade">
+            {(['ALL', ...KPI_GRADE_IDS, 'NONE'] as const).map((k) => {
+              const on = gradeShow === k;
+              const label = k === 'ALL' ? 'All' : k === 'NONE' ? 'Default' : `${k} · ${gradeName(k)}`;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  data-mv-grade-filter={k}
+                  onClick={() => setGradeShow(k)}
+                  title={k === 'NONE' ? `No grade set: the default grade (${gradeName(grades!.defaultGrade)}) applies` : undefined}
+                  className={`px-2 py-0.5 rounded-full font-medium border cursor-pointer ${on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                >
+                  {label} <span className={`tabular-nums ${on ? 'text-white/70' : 'text-slate-400'}`}>{gradeCounts[k]}</span>
+                </button>
+              );
+            })}
+          </div>
+          {isSuperAdmin && shownRegional.length > 1 && (
+            <div className="flex items-center gap-1 ml-auto text-slate-500">
+              <span>Set {shownRegional.length} Regional staff shown to</span>
+              {KPI_GRADE_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-mv-grade-bulk={id}
+                  disabled={gradeBusy.size > 0}
+                  onClick={() => setGradeForShown(id)}
+                  title={gradeName(id)}
+                  className={`w-6 h-6 rounded-md text-[11px] font-bold cursor-pointer border disabled:opacity-50 ${GRADE_TONE[id].ring} ${GRADE_TONE[id].soft} ${GRADE_TONE[id].text} hover:brightness-95`}
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[760px] text-[12.5px]">
+        <table className={`w-full text-left border-collapse ${gradesOn ? 'min-w-[880px]' : 'min-w-[760px]'} text-[12.5px]`}>
           <thead>
             <tr className="bg-[#002F4A] text-white text-[11px] font-medium uppercase tracking-wider">
               <SortTh k="id" sort={sort} onSort={toggle} className="px-3 py-2.5">Staff ID</SortTh>
               <SortTh k="name" sort={sort} onSort={toggle} className="px-3 py-2.5">Name</SortTh>
               <SortTh k="branch" sort={sort} onSort={toggle} className="px-3 py-2.5">Branch</SortTh>
               <SortTh k="region" sort={sort} onSort={toggle} className="px-3 py-2.5">Region</SortTh>
+              {gradesOn && <SortTh k="grade" sort={sort} onSort={toggle} className="px-3 py-2.5">KPI Grade</SortTh>}
               <th className="px-3 py-2.5">Access</th>
               <th className="px-3 py-2.5">Portal sign-in</th>
               <SortTh k="status" sort={sort} onSort={toggle} className="px-3 py-2.5">Status</SortTh>
@@ -237,7 +344,7 @@ export const MvStaffSection: React.FC<{
                 <td className="px-3 py-2 text-slate-900">{s.name || '—'}</td>
                 <td className="px-3 py-2 text-slate-700">
                   {s.branchId ? <span className="tabular-nums text-slate-500 mr-1">{s.branchId}</span> : null}
-                  {branchName.get(s.branchId) || s.branchText || '—'}
+                  {branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '—'}
                 </td>
                 <td className="px-3 py-2">
                   <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${
@@ -246,6 +353,55 @@ export const MvStaffSection: React.FC<{
                     <MapPin className="w-3 h-3" aria-hidden />{s.region}
                   </span>
                 </td>
+                {gradesOn && (
+                  <td className="px-3 py-2" data-mv-grade-cell={s.staffId}>
+                    {s.region !== 'Regional' ? (
+                      <span className="text-slate-300" title="Phnom Penh staff use the Phnom Penh target">—</span>
+                    ) : (() => {
+                      const own = gradeIdOf(s);
+                      const busy = gradeBusy.has(s.staffId);
+                      if (isSuperAdmin && s.inSheet) {
+                        return (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="inline-flex rounded-lg border border-slate-200 overflow-hidden" role="radiogroup" aria-label={`KPI grade of ${s.name || s.staffId}`}>
+                              {KPI_GRADE_IDS.map((id) => {
+                                const on = own === id;
+                                return (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={on}
+                                    disabled={busy}
+                                    data-mv-grade-pick={`${s.staffId}-${id}`}
+                                    onClick={() => void setGrade([s.staffId], on ? null : id)}
+                                    title={on ? `${gradeName(id)} · click again to clear (the default grade applies)` : gradeName(id)}
+                                    className={`w-7 py-0.5 text-[11px] font-bold cursor-pointer border-r last:border-r-0 border-slate-200 transition-colors disabled:cursor-wait ${on ? GRADE_TONE[id].active : 'bg-white text-slate-500 hover:bg-slate-50'}`}
+                                  >
+                                    {id}
+                                  </button>
+                                );
+                              })}
+                            </span>
+                            {busy
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" aria-hidden />
+                              : <span className={`text-[11px] truncate max-w-[160px] ${own === 'NONE' ? 'text-slate-400' : GRADE_TONE[own].text}`} data-mv-grade-name={s.staffId}>
+                                  {own === 'NONE' ? `Default · ${gradeName(grades!.defaultGrade)}` : gradeName(own)}
+                                </span>}
+                          </span>
+                        );
+                      }
+                      return own === 'NONE' ? (
+                        <span className="text-[11px] text-slate-400" data-mv-grade-name={s.staffId}>Default · {gradeName(grades!.defaultGrade)}</span>
+                      ) : (
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${GRADE_TONE[own].soft} ${GRADE_TONE[own].text}`} data-mv-grade-name={s.staffId}>
+                          <span className={`w-4 h-4 rounded text-[10px] flex items-center justify-center ${GRADE_TONE[own].badge}`}>{own}</span>
+                          {gradeName(own)}
+                        </span>
+                      );
+                    })()}
+                  </td>
+                )}
                 <td className="px-3 py-2 text-[11.5px] text-slate-600">
                   {[s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff'}
                 </td>
@@ -265,7 +421,7 @@ export const MvStaffSection: React.FC<{
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-xs text-slate-500">
+                <td colSpan={gradesOn ? 8 : 7} className="px-3 py-8 text-center text-xs text-slate-500">
                   {all.length === 0 ? 'No Merchant Visit staff yet. Press "Sync from Merchant Visit".' : 'No staff match these filters.'}
                 </td>
               </tr>

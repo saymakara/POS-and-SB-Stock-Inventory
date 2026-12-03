@@ -44,6 +44,7 @@ import {
 } from './PillMotion';
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
+import { KpiRegionalGradesCard } from './KpiRegionalGradesCard';
 
 export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
   'POS Terminal': { hex: '#184e77', badge: 'bg-[#184e77]/10 text-[#184e77] border-[#184e77]/20 font-semibold', bar: 'bg-[#184e77]', dot: 'bg-[#184e77]', Icon: Cpu },
@@ -256,6 +257,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   // (03 Dec 2026) Phnom Penh or Regional: the targets and the point matrix below show that region only
   const [region, setRegion] = useState<KpiSettingsRegion>('PP');
   const isReg = region === 'REG';
+  // (3 Dec 2026) Regional grades A / B / C (null until the SQL of 3 Dec 2026 is run: the single Regional targets show)
+  const regGrades = targets.regionalGrades || null;
+  const gradesOn = isReg && !!regGrades;
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<KpiPointRule | null>(null);
@@ -525,7 +529,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         </div>
         <p className="w-full sm:w-auto text-[11.5px] text-slate-500">
           {isReg
-            ? 'Regional staff: targets and points below. An empty box = the same as Phnom Penh.'
+            ? (regGrades
+              ? 'Regional staff: grade targets and points below. An empty point box = the same as Phnom Penh.'
+              : 'Regional staff: targets and points below. An empty box = the same as Phnom Penh.')
             : 'Phnom Penh staff: targets and points below. Work days and holidays apply to both.'}
         </p>
       </div>
@@ -542,6 +548,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           </div>
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-2">
+              {!gradesOn && (
               <button
                 type="button"
                 onClick={handleAutoCalculateTargets}
@@ -551,13 +558,14 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 <Calculator className="w-3.5 h-3.5" />
                 <span>Auto-calculate targets ({effectiveWorkDays}d)</span>
               </button>
+              )}
               <button
                 type="button"
                 disabled={savingTargets}
                 onClick={handleSaveTargets}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] hover:text-[#144741] border border-[#c3e0da] hover:border-[#9fd0c7] text-xs font-medium cursor-pointer disabled:opacity-50 transition"
                 >
-                  {savingTargets ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Save targets
+                  {savingTargets ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} {gradesOn ? 'Save work days' : 'Save targets'}
                 </button>
               </div>
             )}
@@ -777,7 +785,17 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           )}
 
           {/* (2 Dec 2026) Regional targets: empty = the same as Phnom Penh - Regional tab (03 Dec 2026) */}
-          {isReg && (
+          {gradesOn && regGrades && (
+            <KpiRegionalGradesCard
+              canEdit={isAdmin}
+              grades={regGrades}
+              effectiveWorkDays={effectiveWorkDays}
+              workingDaysMode={tForm.workingDaysMode}
+              onSaved={onTargetsSaved}
+              toast={toast}
+            />
+          )}
+          {isReg && !regGrades && (
           <div className="space-y-2 pt-1" data-kpi-regional-targets>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
               {([
@@ -840,6 +858,16 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
           </div>
           )}
 
+          {gradesOn && regGrades ? (
+          <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+            <span>
+              Individual Target by grade: {regGrades.grades.map((g, i) => (
+                <React.Fragment key={g.id}>{i > 0 && ' · '}{g.name} <strong className="text-slate-800">{fmtPts(g.staffDailyTarget)} pts/day</strong></React.Fragment>
+              ))}
+            </span>
+            <span>Branch Target: the sum of its staff&apos;s grade targets</span>
+          </div>
+          ) : (
           <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
             <span>
               Individual Target: Daily (<strong>{shownDaily} pts</strong>) × {effectiveWorkDays} work days = <strong className="text-slate-800">{Math.round(shownDaily * effectiveWorkDays)} pts/mo</strong>
@@ -848,6 +876,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
               Branch Target: Dynamically multiplies Individual Target by the number of staff in each branch (Benchmark 5 staff: <strong className="text-slate-800">{Math.round(shownDaily * effectiveWorkDays * 5)} pts/mo</strong>)
             </span>
           </div>
+          )}
           </div>
       </section>
 

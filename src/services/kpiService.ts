@@ -112,6 +112,119 @@ export const KPI_REGIONAL_TARGET_KEYS = [
 ] as const;
 export type KpiRegionalTargetKey = typeof KPI_REGIONAL_TARGET_KEYS[number];
 
+/** (3 Dec 2026) Regional KPI grades: three standards (A, B, C) with a name the Super Admin can change */
+export type KpiGradeId = 'A' | 'B' | 'C';
+export const KPI_GRADE_IDS: readonly KpiGradeId[] = ['A', 'B', 'C'];
+export interface KpiRegionalGrade {
+  id: KpiGradeId;
+  name: string;
+  staffDailyTarget: number;
+  staffWeeklyTarget: number;
+  staffMonthlyTarget: number;
+  staffQuarterlyTarget: number;
+}
+export interface KpiRegionalGrades {
+  grades: KpiRegionalGrade[];
+  /** staff id (trimmed, lower case) -> grade, set in Staff Directory; a staff member not listed uses `defaultGrade` */
+  staff: Record<string, KpiGradeId>;
+  defaultGrade: KpiGradeId;
+}
+export type KpiTargetKind = 'daily' | 'weekly' | 'monthly' | 'quarterly';
+
+/** The key of a staff member in `KpiRegionalGrades.staff`. */
+export const kpiStaffGradeKey = (staffId: string | null | undefined): string => String(staffId ?? '').trim().toLowerCase();
+
+/** The grade set for a staff member in Staff Directory (null = none: the default grade applies). */
+export function kpiOwnGradeId(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiGradeId | null {
+  return (g && g.staff[kpiStaffGradeKey(staffId)]) || null;
+}
+
+/** The grade of a Regional staff member (their own, else the default grade); null without grades (SQL of 3 Dec 2026 not run). */
+export function kpiGradeForStaff(g: KpiRegionalGrades | null | undefined, staffId: string | null | undefined): KpiRegionalGrade | null {
+  if (!g || !g.grades.length) return null;
+  const id = kpiOwnGradeId(g, staffId) || g.defaultGrade;
+  return g.grades.find((x) => x.id === id) || g.grades[0];
+}
+
+/** The default grade (staff with no grade of their own). */
+export function kpiDefaultGrade(g: KpiRegionalGrades | null | undefined): KpiRegionalGrade | null {
+  if (!g || !g.grades.length) return null;
+  return g.grades.find((x) => x.id === g.defaultGrade) || g.grades[0];
+}
+
+/** A grade's staff target for a period kind. */
+export function kpiGradeStaffTarget(grade: KpiRegionalGrade, kind: KpiTargetKind): number {
+  return kind === 'daily' ? grade.staffDailyTarget
+    : kind === 'weekly' ? grade.staffWeeklyTarget
+    : kind === 'quarterly' ? grade.staffQuarterlyTarget
+    : grade.staffMonthlyTarget;
+}
+
+const isGradeId = (v: unknown): v is KpiGradeId => v === 'A' || v === 'B' || v === 'C';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapGrades(g: any): KpiRegionalGrades | null {
+  if (!g || !Array.isArray(g.grades)) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const grades: KpiRegionalGrade[] = KPI_GRADE_IDS.map((id) => g.grades.find((x: any) => x && String(x.id).toUpperCase() === id)).filter(Boolean)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map((x: any) => ({
+      id: String(x.id).toUpperCase() as KpiGradeId,
+      name: String(x.name || `Grade ${String(x.id).toUpperCase()}`),
+      staffDailyTarget: Number(x.staff_daily_target) || 0,
+      staffWeeklyTarget: Number(x.staff_weekly_target) || 0,
+      staffMonthlyTarget: Number(x.staff_monthly_target) || 0,
+      staffQuarterlyTarget: Number(x.staff_quarterly_target) || 0,
+    }));
+  if (!grades.length) return null;
+  const staff: Record<string, KpiGradeId> = {};
+  if (g.staff && typeof g.staff === 'object') {
+    Object.entries(g.staff).forEach(([k, v]) => { const u = String(v).toUpperCase(); if (isGradeId(u)) staff[kpiStaffGradeKey(k)] = u; });
+  }
+  const def = String(g.default || 'A').toUpperCase();
+  return { grades, staff, defaultGrade: isGradeId(def) ? def : 'A' };
+}
+
+const gradesSqlMissing = (m: string) => /kpi_save_regional_grades|kpi_set_staff_grades|schema cache|does not exist/i.test(m);
+
+/** (3 Dec 2026) Save the Regional grade names and targets (Super Admin only); the staff grades are kept. */
+export async function saveKpiRegionalGradesOnServer(g: KpiRegionalGrades): Promise<KpiTargets> {
+  const { data, error } = await supabase.rpc('kpi_save_regional_grades', {
+    p: {
+      grades: g.grades.map((x) => ({
+        id: x.id, name: x.name.trim(),
+        staff_daily_target: x.staffDailyTarget, staff_weekly_target: x.staffWeeklyTarget,
+        staff_monthly_target: x.staffMonthlyTarget, staff_quarterly_target: x.staffQuarterlyTarget,
+      })),
+      default: g.defaultGrade,
+    },
+  });
+  if (error) {
+    if (gradesSqlMissing(error.message)) {
+      throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+    }
+    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
+  }
+  const mapped = mapTargets(data);
+  patchCachedKpiTargets(mapped);
+  emitPortalSync(['kpi'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
+/** (3 Dec 2026) Set the grade of staff members in Staff Directory (Super Admin only); null = back to the default grade. */
+export async function setKpiStaffGradesOnServer(staffIds: string[], grade: KpiGradeId | null): Promise<KpiTargets> {
+  const { data, error } = await supabase.rpc('kpi_set_staff_grades', {
+    p: { staff_ids: staffIds.map((x) => String(x).trim()).filter(Boolean), grade },
+  });
+  if (error) {
+    if (gradesSqlMissing(error.message)) throw new Error('Run the SQL of 3 Dec 2026 (20261203_05_kpi_regional_grades.sql) first.');
+    throw new Error(error.message.replace(/^INPUT:\s*/, ''));
+  }
+  const mapped = mapTargets(data);
+  patchCachedKpiTargets(mapped);
+  emitPortalSync(['kpi'], { broadcast: true, skipInvalidate: true });
+  return mapped;
+}
+
 export interface KpiTargets {
   branchDailyTarget: number;
   branchWeeklyTarget: number;
@@ -127,6 +240,8 @@ export interface KpiTargets {
   workingDaysMode: 'mon_fri' | 'mon_sat' | 'custom';
   /** (2 Dec 2026) Regional targets; null / missing = the same as Phnom Penh */
   regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
+  /** (3 Dec 2026) Regional grades A / B / C; null = not set up yet (SQL of 3 Dec 2026 not run) */
+  regionalGrades?: KpiRegionalGrades | null;
   updatedBy: string | null;
   updatedAt: string | null;
 }
@@ -418,6 +533,7 @@ export function clearKpiCache(): void {
   kpiBorn.clear();
   pendingSlicesToPersist.clear();
   pendingSeriesToPersist = false;
+  storageGen++;
   diskSlices.clear();
   hydrated = null;
   staleAt = 0;
@@ -473,27 +589,82 @@ function getSeriesBundle(): KpiSeriesBundle | null {
 }
 
 /** (26 Nov 2026) the summaries of today kept on disk for this person (persistCache): at most the 6 latest periods */
-const diskSlices = new Map<string, { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }>();
+const diskSlices = new Map<string, KpiDiskSlice>();
 const KPI_DISK_KEY = 'kpi_summary_v4';   // (27 Nov 2026) v4: adj_booth, booth_tasks, bo_*, total_pts
-interface KpiDiskCopy { day: string; series: KpiSeriesBundle | null; slices: [string, { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }][] }
+type KpiDiskSlice = { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number };
+/**
+ * (3 Dec 2026, speed) The series and the slices are kept as JSON text. Saving ~2 MB of objects to IndexedDB cloned
+ * them in one ~250 ms block on the main thread right after KPI Performance opened; the text is built in small idle
+ * pieces instead (stringifyInSlices) and the same text is reused for sessionStorage. Copies saved before as objects
+ * are still read.
+ */
+interface KpiDiskCopy { day: string; series: KpiSeriesBundle | string | null; slices: [string, KpiDiskSlice][] | string }
+
+/** Bumped by clearKpiCache: a save still running for the person who signed out stops. */
+let storageGen = 0;
+let storageChain: Promise<void> = Promise.resolve();
+
+function idleSlice(): Promise<void> {
+  return new Promise((resolve) => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(() => resolve(), { timeout: 1500 });
+    else window.setTimeout(resolve, 16);
+  });
+}
+
+const STRINGIFY_ROWS = 1200;
+/** The same text as JSON.stringify(obj), built one field (or 1,200 rows) per idle moment so no step blocks the screen. */
+async function stringifyInSlices(obj: object): Promise<string> {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || typeof v === 'function') continue;
+    if (Array.isArray(v) && v.length > STRINGIFY_ROWS) {
+      const rows: string[] = [];
+      for (let i = 0; i < v.length; i += STRINGIFY_ROWS) {
+        await idleSlice();
+        rows.push(JSON.stringify(v.slice(i, i + STRINGIFY_ROWS)).slice(1, -1));
+      }
+      parts.push(`${JSON.stringify(k)}:[${rows.join(',')}]`);
+    } else {
+      await idleSlice();
+      parts.push(`${JSON.stringify(k)}:${JSON.stringify(v)}`);
+    }
+  }
+  return `{${parts.join(',')}}`;
+}
+
+async function writeKpiStorage(): Promise<void> {
+  const gen = storageGen;
+  const owner = cacheOwner();
+  const series = latestSeries;
+  const writeSeries = pendingSeriesToPersist && !!series;
+  pendingSeriesToPersist = false;
+  const slices = new Map(pendingSlicesToPersist);
+  pendingSlicesToPersist.clear();
+  const today = todayPP();
+  const toDisk = !!owner && !!series && series.dateKey === today && (writeSeries || slices.size > 0);
+  if (toDisk) slices.forEach((slice, key) => rememberSlice(key, slice));
+  let seriesJson: string | null = null;
+  if (series && (writeSeries || toDisk)) seriesJson = await stringifyInSlices(series);
+  if (gen !== storageGen) return;
+  try {
+    if (writeSeries && series && seriesJson) sessionStorage.setItem(SESSION_SERIES_PREFIX + series.dateKey, seriesJson);
+  } catch { /* ignore quota errors */ }
+  for (const [key, slice] of slices) {
+    await idleSlice();
+    if (gen !== storageGen) return;
+    try { sessionStorage.setItem(SESSION_CACHE_PREFIX + key, JSON.stringify(slice)); } catch { /* ignore quota errors */ }
+  }
+  if (toDisk && series && seriesJson && owner === cacheOwner()) {
+    await idleSlice();
+    if (gen !== storageGen) return;
+    persistPut<KpiDiskCopy>(owner, KPI_DISK_KEY, { day: series.dateKey, series: seriesJson, slices: JSON.stringify(Array.from(diskSlices.entries())) });
+  }
+}
 
 function flushKpiStorageWrites(): void {
   pendingStorageTimer = null;
-  const owner = cacheOwner();
-  if (owner && (pendingSeriesToPersist || pendingSlicesToPersist.size) && latestSeries && latestSeries.dateKey === todayPP()) {
-    pendingSlicesToPersist.forEach((slice, key) => rememberSlice(key, slice));
-    persistPut<KpiDiskCopy>(owner, KPI_DISK_KEY, { day: latestSeries.dateKey, series: latestSeries, slices: Array.from(diskSlices.entries()) });
-  }
-  try {
-    if (pendingSeriesToPersist && latestSeries) {
-      pendingSeriesToPersist = false;
-      sessionStorage.setItem(SESSION_SERIES_PREFIX + latestSeries.dateKey, JSON.stringify(latestSeries));
-    }
-    pendingSlicesToPersist.forEach((slice, key) => {
-      sessionStorage.setItem(SESSION_CACHE_PREFIX + key, JSON.stringify(slice));
-    });
-    pendingSlicesToPersist.clear();
-  } catch { /* ignore quota errors */ }
+  storageChain = storageChain.then(writeKpiStorage).catch(() => { /* storage unavailable */ });
 }
 
 function scheduleKpiStorageFlush(): void {
@@ -506,7 +677,7 @@ function scheduleKpiStorageFlush(): void {
   }
 }
 
-function rememberSlice(key: string, slice: { rules: KpiPointRule[]; targets: KpiTargets; staff: KpiStaffRaw[]; fetchedAt?: number }): void {
+function rememberSlice(key: string, slice: KpiDiskSlice): void {
   diskSlices.delete(key);
   diskSlices.set(key, slice);
   while (diskSlices.size > 6) diskSlices.delete(diskSlices.keys().next().value as string);
@@ -524,17 +695,20 @@ export function hydrateKpiFromDisk(owner: string): Promise<boolean> {
     const today = todayPP();
     if (latestSeries && latestSeries.dateKey === today) return false;
     const copy = await persistGet<KpiDiskCopy>(owner, KPI_DISK_KEY, 18 * 3600_000);
-    if (!copy || copy.day !== today || !copy.series || copy.series.dateKey !== today) return false;
+    if (!copy || copy.day !== today || !copy.series) return false;
+    const series = typeof copy.series === 'string' ? (JSON.parse(copy.series) as KpiSeriesBundle) : copy.series;
+    if (!series || series.dateKey !== today) return false;
     if (latestSeries && latestSeries.dateKey === today) return false;      // the database answered first
-    latestSeries = copy.series;
-    for (const [key, slice] of copy.slices || []) {
+    const slices = typeof copy.slices === 'string' ? (JSON.parse(copy.slices) as [string, KpiDiskSlice][]) : copy.slices;
+    latestSeries = series;
+    for (const [key, slice] of slices || []) {
       rememberSlice(key, slice);
       if (summaryCache.has(key)) continue;
       summaryCache.set(key, {
         rules: slice.rules || [], targets: slice.targets || mapTargets(null), staff: slice.staff || [],
-        daily: copy.series.daily || [], weekly: copy.series.weekly || [], monthly: copy.series.monthly || [],
-        quarterly: copy.series.quarterly || [], monthlyStaff: copy.series.monthlyStaff || [],
-        dailyBranch: copy.series.dailyBranch || [], dailyStaff: copy.series.dailyStaff || [], dailyFrom: copy.series.dailyFrom ?? null,
+        daily: series.daily || [], weekly: series.weekly || [], monthly: series.monthly || [],
+        quarterly: series.quarterly || [], monthlyStaff: series.monthlyStaff || [],
+        dailyBranch: series.dailyBranch || [], dailyStaff: series.dailyStaff || [], dailyFrom: series.dailyFrom ?? null,
       });
     }
     try { window.dispatchEvent(new Event('portal:kpi-restored')); } catch { /* */ }
@@ -765,6 +939,7 @@ function mapTargets(t: any): KpiTargets {
       staffMonthlyTarget: numOrNull(t?.reg_staff_monthly_target),
       staffQuarterlyTarget: numOrNull(t?.reg_staff_quarterly_target),
     },
+    regionalGrades: mapGrades(t?.reg_grades),
     updatedBy: t?.updated_by || null,
     updatedAt: t?.updated_at || null,
   };
