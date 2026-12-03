@@ -159,12 +159,13 @@ interface PpDirMember {
 }
 
 /** (2 Dec 2026) KPI Performance shows All staff, Phnom Penh only or Regional only */
-type KpiRegionView = 'ALL' | 'PP' | 'REG';
+type KpiRegionView = 'ALL' | 'PP' | 'REG' | 'SS';   // (3 Dec 2026) SS = Special Shift staff only
 const KPI_REGION_KEY = 'kpi_region_view_v1';
 const KPI_REGION_TABS: Array<{ id: KpiRegionView; label: string }> = [
   { id: 'ALL', label: 'All' },
   { id: 'PP', label: 'Phnom Penh' },
   { id: 'REG', label: 'Regional' },
+  { id: 'SS', label: 'Special Shift' },
 ];
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1266,11 +1267,15 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const [regionView, setRegionView] = useState<KpiRegionView>(() => {
     try {
       const v = localStorage.getItem(KPI_REGION_KEY);
-      return v === 'PP' || v === 'REG' ? v : 'ALL';
+      return v === 'PP' || v === 'REG' || v === 'SS' ? v : 'ALL';
     } catch {
       return 'ALL';
     }
   });
+  /** (3 Dec 2026) the branches of the All / Phnom Penh / Regional / Special Shift view (Special Shift staff are on code 100) */
+  const inRegionView = useCallback((b: Pick<Branch, 'id' | 'code' | 'name' | 'region'>) => (
+    regionView === 'ALL' ? true : regionView === 'SS' ? String(b.id) === '100' : (regionView === 'PP') === isPhnomPenhBranch(b)
+  ), [regionView]);
   const handleRegionViewChange = useCallback((next: KpiRegionView) => {
     try { localStorage.setItem(KPI_REGION_KEY, next); } catch { /* storage blocked: this visit only */ }
     startMatrixTransition(() => setRegionView(next));
@@ -1581,7 +1586,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       // (2 Dec 2026) Phnom Penh AND Regional: the region is the Merchant Visit Staff tab's "Region", else the branch's
       // (and the old "Location" of the staff form); the All / Phnom Penh / Regional view keeps the staff of that region
       const isRegional = isRegionalStaff(empId, branchId, String((empId && locOverrides[empId]) || locationRaw || ''), branchById, mvRegion);   // (03 Dec 2026) the shared rule
-      if (regionView !== 'ALL' && (regionView === 'REG') !== isRegional) return;
+      if (regionView === 'SS') { if (!isStaffManagementExempt(empId, name, specialShiftSet)) return; }   // (3 Dec 2026) Special Shift only
+      else if (regionView !== 'ALL' && (regionView === 'REG') !== isRegional) return;
 
       const isManagement = isStaffManagementExempt(empId, name, exemptSet);
       const entry: PpDirMember = {
@@ -1651,7 +1657,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         ? isPhnomPenhBranch(fbBranch)
         : isPhnomPenhBranch({ id: fbId, code: fbId, name: fbName });
       const fbRegional = mvRegion.has(idKey.toLowerCase()) ? mvRegion.get(idKey.toLowerCase()) === 'Regional' : !isPPFallback;
-      if (regionView !== 'ALL' && (regionView === 'REG') !== fbRegional) return null;
+      if (regionView === 'SS') { if (!isStaffManagementExempt(idKey, rawName, specialShiftSet)) return null; }
+      else if (regionView !== 'ALL' && (regionView === 'REG') !== fbRegional) return null;
       const isManagement = isStaffManagementExempt(idKey, rawName, exemptSet);
       return {
         empId: idKey,
@@ -1665,7 +1672,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
 
     return { hasDirectory, members, byEmpId, byName, matchPpStaff };
-  }, [cachedStaff, users, branches, exemptSet, supportLabel, mvStaff, mvRegion, regionView]);
+  }, [cachedStaff, users, branches, exemptSet, supportLabel, mvStaff, mvRegion, regionView, specialShiftSet]);
 
   const staffMetaMap = useMemo(() => {
     const map = new Map<string, { position: string; role: string; isManagement: boolean; name: string }>();
@@ -3851,7 +3858,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       byMonthReg: Map<string, KpiRawCounts>;
     }>();
 
-    branches.filter((b) => regionView === 'ALL' || (regionView === 'PP') === isPhnomPenhBranch(b)).forEach((b) => {
+    branches.filter((b) => inRegionView(b)).forEach((b) => {
       if (!isAdmin && userBranchId && b.id !== userBranchId) return;
       if (branchFilter && b.id !== branchFilter) return;
       branchAccum.set(b.id, {
@@ -4146,7 +4153,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     regionalRuleMap,
     rmFor,
     regRatioForStaff,
-    regionView,
+    inRegionView,
     categoryFilter,
     taskFilter,
     isTaskMode,
@@ -4439,10 +4446,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   // (2 Dec 2026) All / Phnom Penh / Regional
   const regionTabItems = useMemo<InstantTabItem<KpiRegionView>[]>(() => KPI_REGION_TABS.map(({ id, label }) => ({
     id,
-    title: id === 'ALL' ? 'Phnom Penh and Regional staff' : id === 'PP' ? 'Phnom Penh staff only' : 'Regional staff only (Regional points and targets)',
+    title: id === 'ALL' ? 'Phnom Penh and Regional staff' : id === 'PP' ? 'Phnom Penh staff only' : id === 'SS' ? 'Special Shift staff only (KPI role Special Shift)' : 'Regional staff only (Regional points and targets)',
     render: () => (
       <>
-        <MapPin className={`w-3.5 h-3.5 relative z-10 shrink-0 ${id === 'REG' ? 'text-slate-400' : id === 'PP' ? 'text-sky-600' : 'text-slate-500'}`} aria-hidden />
+        <MapPin className={`w-3.5 h-3.5 relative z-10 shrink-0 ${id === 'REG' ? 'text-slate-400' : id === 'PP' ? 'text-sky-600' : id === 'SS' ? 'text-violet-600' : 'text-slate-500'}`} aria-hidden />
         <span className="relative z-10">{label}</span>
       </>
     ),
@@ -4540,9 +4547,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   const sortedBranches = useMemo(
     () =>
       [...branches]
-        .filter((b) => regionView === 'ALL' || (regionView === 'PP') === isPhnomPenhBranch(b))   // (2 Dec 2026)
+        .filter((b) => inRegionView(b))   // (2 Dec 2026)
         .sort((a, b) => String(a.id).localeCompare(String(b.id), 'en', { numeric: true })),
-    [branches, regionView]
+    [branches, inRegionView]
   );
 
   const navTabs: { id: KpiView; label: string; Icon: React.ElementType; accentColor: string; count?: number }[] = useMemo(() => ([
@@ -5108,7 +5115,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 title="Active staff of the Staff Directory and the Merchant Visit app (Staff Directory → Merchant Visit Staff)"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#155484] shrink-0" aria-hidden />
-                <span>{regionView === 'ALL' ? 'Phnom Penh + Regional' : regionView === 'PP' ? 'Phnom Penh' : 'Regional'} · Staff Directory</span>
+                <span>{regionView === 'ALL' ? 'Phnom Penh + Regional' : regionView === 'PP' ? 'Phnom Penh' : regionView === 'SS' ? 'Special Shift' : 'Regional'} · Staff Directory</span>
               </span>
 
               <select
