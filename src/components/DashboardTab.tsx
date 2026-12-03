@@ -24,7 +24,9 @@ import { todayPP, lastMonthsPP } from '../utils/time';
 import { getCambodiaHoliday, isWeekendDay } from '../utils/cambodiaHolidays';
 import { fmtNum } from '../utils/format';
 import { SPRING_TAB_PILL } from '../utils/animationRules';
-import { buildPpDirectoryScope } from '../utils/fieldScope';
+import { buildPpDirectoryScope, type StaffRegionScope } from '../utils/fieldScope';
+import { useMvStaff } from '../services/mvStaffService';
+import { computeKpiPointsByRegion, addRawCounts, emptyRawCounts } from '../utils/kpiPoints';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { getCachedStaff, loadStaff, onStaffList } from '../services/staffCache';
 import { getCachedAudit } from '../services/auditCache';
@@ -50,6 +52,8 @@ import {
   KpiPointRule,
   kpiPeriodRange,
   computeKpiPoints,
+  kpiRegionalRuleMap,
+  kpiHasRegionalPoints,
   addExtraCounts,
   fetchKpiSummary,
   getCachedKpiSummary,
@@ -1471,10 +1475,29 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     return unsub;
   }, [isAdminLike]);
 
-  // Dashboard always follows Phnom Penh + Active Staff Directory (matching KPI Performance & Inventory)
+  // (2 Dec 2026) Dashboard: Phnom Penh AND Regional staff (Staff Directory + Merchant Visit staff), viewed All / Phnom Penh /
+  // Regional. Stock figures (units, SIM, materials) stay Phnom Penh: the portal's stock is Phnom Penh stock.
+  const [dashRegion, setDashRegion] = useState<StaffRegionScope>(() => {
+    try {
+      const v = localStorage.getItem('dash_region_v1');
+      return v === 'PHNOM_PENH' || v === 'REGIONAL' ? v : 'ALL';
+    } catch {
+      return 'ALL';
+    }
+  });
+  const chooseDashRegion = (next: StaffRegionScope) => {
+    try { localStorage.setItem('dash_region_v1', next); } catch { /* this visit only */ }
+    setDashRegion(next);
+  };
+  const mvStaff = useMvStaff();
   const directoryUsers =
     isAdminLike || Boolean(cachedStaff?.length) || !isSupabaseConfigured ? users : [];
   const ppDirectoryScope = useMemo(
+    () => buildPpDirectoryScope(branches, directoryUsers, cachedStaff, { region: dashRegion, mvStaff: mvStaff?.staff }),
+    [branches, directoryUsers, cachedStaff, dashRegion, mvStaff]
+  );
+  // stock figures (POS battery, SIM cards, materials) always Phnom Penh, whatever the region view
+  const ppStockScope = useMemo(
     () => buildPpDirectoryScope(branches, directoryUsers, cachedStaff),
     [branches, directoryUsers, cachedStaff]
   );
@@ -1495,6 +1518,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     for (const r of kpiData?.rules || []) m.set(r.code, r);
     return m;
   }, [kpiData]);
+  // (2 Dec 2026) Regional staff: their own points (KPI Rules -> Regional points); the same map when none is set
+  const regionalRuleMap = useMemo(
+    () => (kpiHasRegionalPoints(kpiData?.rules || []) ? kpiRegionalRuleMap(ruleMap) : ruleMap),
+    [kpiData?.rules, ruleMap]
+  );
 
   // Only list calendar months (up to currentMonth) that have actual scoped KPI activity
   const availableMonths = useMemo(() => {
@@ -1862,15 +1890,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     const activeBranches = new Set<string>();
     const activeStaff = new Set<string>();
 
+    const rawReg = emptyRawCounts();
+    let anyReg = false;
     for (const s of kpiData?.staff || []) {
       const dir = ppDirectoryScope.resolveKpiStaff(s.staffId, s.staffName, s.branchId, s.branchName);
       if (!dir) continue;
       if (branchScopedId && dir.branchId !== branchScopedId) continue;
 
       sumRawInto(raw, s);
+      if (dir.isRegional) { addRawCounts(rawReg, s); anyReg = true; }
       ccSubmitted += s.ccSubmitted || 0;
       khqrFailed += s.khqrFailed || 0;
-      const pts = computeKpiPoints(s, ruleMap);
+      const pts = computeKpiPoints(s, dir.isRegional ? regionalRuleMap : ruleMap);
       if (pts.totalTasks > 0) {
         const staffKey = dir.empId || dir.name.toLowerCase();
         if (staffKey) activeStaff.add(staffKey);
@@ -1878,7 +1909,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       }
     }
 
-    const computed = computeKpiPoints(raw, ruleMap);
+    const computed = computeKpiPointsByRegion(raw, anyReg ? rawReg : null, ruleMap, regionalRuleMap);
     return {
       raw,
       computed,
@@ -1887,7 +1918,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       activeBranchCount: activeBranches.size,
       activeStaffCount: activeStaff.size,
     };
-  }, [kpiData, ppDirectoryScope, branchScopedId, ruleMap]);
+  }, [kpiData, ppDirectoryScope, branchScopedId, ruleMap, regionalRuleMap]);
 
   // Full-month (or date/range-scoped) Daily Cross-Channel Velocity time series (matches KPI Performance daily totals)
   const velocitySeries: CrossChannelDayPoint[] = useMemo(() => {
@@ -2023,9 +2054,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   // Fast server-side POS Battery Summary so Dashboard never shows 0% / 0 POS while full 27k devices load on sign-in
   const batteryBranchIds = useMemo<string[] | null>(() => {
     if (branchScopedId) return [branchScopedId];
-    const scoped = branches.filter((b) => ppDirectoryScope.isBranchInScope(b.id)).map((b) => b.id);
+    const scoped = branches.filter((b) => ppStockScope.isBranchInScope(b.id)).map((b) => b.id);
     return scoped.length > 0 ? scoped : null;
-  }, [branchScopedId, branches, ppDirectoryScope]);
+  }, [branchScopedId, branches, ppStockScope]);
   const [serverBatterySummary, setServerBatterySummary] = useState<PosBatterySummary | null>(() =>
     getCachedPosBatterySummary(batteryBranchIds, batteryLifespanMonths, batteryWarningMonths)
   );
@@ -2219,12 +2250,12 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     };
     for (const r of simRows) {
       if (branchScopedId && r.branchId !== branchScopedId) continue;
-      if (!ppDirectoryScope.isBranchInScope(r.branchId)) continue;
+      if (!ppStockScope.isBranchInScope(r.branchId)) continue;
       if (r.deviceSerial && excludedDeviceSerials?.has(r.deviceSerial.toUpperCase())) continue;
       if (r.status in counts) counts[r.status] += 1;
     }
     return counts;
-  }, [simRows, simFallbackCounts, branchScopedId, ppDirectoryScope, excludedDeviceSerials]);
+  }, [simRows, simFallbackCounts, branchScopedId, ppStockScope, excludedDeviceSerials]);
 
   // SIM & Materials Stock Summary
   const materialsSummary = useMemo(() => {
@@ -2261,7 +2292,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     for (const row of matBalances) {
       if (row.code === 'SIM') continue;
       if (branchScopedId && row.branchId !== branchScopedId) continue;
-      if (row.branchId !== '100' && !ppDirectoryScope.isBranchInScope(row.branchId)) continue;
+      if (row.branchId !== '100' && !ppStockScope.isBranchInScope(row.branchId)) continue;
       const oh = row.onHand || 0;
       const tr = row.inTransit || 0;
       const mch = row.atMerchant || 0;
@@ -2328,7 +2359,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       kitSkus,
       activeTypesCount: MATERIALS.length,
     };
-  }, [simCounts, matBalances, branchScopedId, ppDirectoryScope, activeDevices]);
+  }, [simCounts, matBalances, branchScopedId, ppStockScope, activeDevices]);
 
   // Requisitions & Action Queue totals
   const reqStats = useMemo(() => {
@@ -3125,6 +3156,44 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           <div className="flex flex-wrap xl:flex-nowrap xl:justify-end items-center gap-1.5 shrink-0">
+            {/* (2 Dec 2026) All / Phnom Penh / Regional staff */}
+            <div
+              className={`inline-flex items-center p-1 rounded-full border gap-0.5 ${
+                isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-slate-900/80 border-slate-700'
+              }`}
+              role="tablist"
+              aria-label="Dashboard region"
+            >
+              {([['ALL', 'All'], ['PHNOM_PENH', 'Phnom Penh'], ['REGIONAL', 'Regional']] as const).map(([id, label]) => {
+                const active = dashRegion === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    title={id === 'ALL' ? 'Phnom Penh and Regional staff' : `${label} staff only (stock figures stay Phnom Penh)`}
+                    onClick={() => chooseDashRegion(id)}
+                    className={`relative px-3 py-1 rounded-full text-xs cursor-pointer transition-colors duration-150 ${
+                      active
+                        ? isLight ? 'text-slate-900 font-bold' : 'text-white font-bold'
+                        : `${isLight ? 'text-slate-500 hover:text-slate-900' : 'text-slate-300 hover:text-white'} font-medium`
+                    }`}
+                  >
+                    {active && (
+                      <PillMotion
+                        layoutId="dash-region-pill"
+                        transition={SPRING_TAB_PILL}
+                        className={`absolute inset-0 rounded-full pointer-events-none ${
+                          isLight ? 'bg-slate-100 border border-slate-200/90 shadow-sm' : 'bg-slate-800 shadow-2xs'
+                        }`}
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
             {/* iOS View Mode Switcher: Date / Month (default: current month) / All */}
             <div
               className={`inline-flex items-center p-1 rounded-full border gap-0.5 ${

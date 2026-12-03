@@ -42,6 +42,7 @@ import {
   FileSpreadsheet,
   Boxes,
   Package,
+  Trash2,
 } from 'lucide-react';
 import { formatBranchName, fmtNum, showDateTime } from '../utils/format';
 import { CopyableRecordId } from './CopyableRecordId';
@@ -54,6 +55,8 @@ interface RequisitionsTabProps {
   onApproveRequisition: (reqId: string, arrangedDevices?: ArrangedDeviceItem[], materials?: { qty: Record<string, number>; serials: Record<string, string[]> }) => void;
   onApproveReturnRequisition?: (reqId: string, returnSerials?: string[], reason?: string) => void;
   onRejectRequisition?: (reqId: string, reason: string) => void;
+  /** (2 Dec 2026) Super Admin: delete a request (any status); units / materials already sent are not moved back */
+  onDeleteRequisition?: (reqId: string, reason: string) => void;
   onReceiveRequisition: (reqId: string) => void;
   onEditRequisition?: (reqId: string, changes: { posQty: number; sbQty: number; reason: string }) => void;
   theme?: ThemeMode;
@@ -94,6 +97,7 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
   onApproveRequisition,
   onApproveReturnRequisition,
   onRejectRequisition,
+  onDeleteRequisition,
   onReceiveRequisition,
   onEditRequisition,
   theme = 'light',
@@ -129,6 +133,8 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
   const [shortfall, setShortfall] = useState('');
   const [rejectingReq, setRejectingReq] = useState<Requisition | null>(null);
   const [rejectText, setRejectText] = useState('');
+  const [deletingReq, setDeletingReq] = useState<Requisition | null>(null);   // (2 Dec 2026)
+  const [deleteText, setDeleteText] = useState('');
 
   useEffect(() => {
     if (externalArrangingReq && externalStagedItems) {
@@ -820,6 +826,52 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                   <button type="button" disabled={rejectText.trim().length < 3}
                     onClick={() => { onRejectRequisition?.(rejectingReq.reqId, rejectText.trim()); setRejectingReq(null); }}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-700 hover:bg-rose-800 disabled:opacity-45 text-white cursor-pointer transition">Reject request</button>
+                </div>
+              </RightDrawerFrame>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* (2 Dec 2026) Delete a request (Super Admin) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {deletingReq && (
+              <RightDrawerFrame
+                onClose={() => setDeletingReq(null)}
+                zClass="z-50"
+                isLight={isLight}
+                ariaLabel="Delete request"
+              >
+                <div className={SIM_HEADER_CLS}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-base font-bold text-white truncate">Delete {deletingReq.type === 'STOCK_RETURN' ? 'Stock Return' : 'Stock Request'}</div>
+                      <div className="text-[11.5px] text-slate-300 font-mono mt-0.5 truncate">{deletingReq.reqId} · Code {deletingReq.branchId} · {deletingReq.status}</div>
+                    </div>
+                    <button type="button" onClick={() => setDeletingReq(null)} aria-label="Close" className={SIM_CLOSE_BTN_CLS}><X className="w-4 h-4" /></button>
+                  </div>
+                </div>
+                <div className={`${SIM_BODY_CLS} text-xs`}>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                    The request is removed from the portal and from the Merchant Visit app. This cannot be undone here (a copy is kept in the database).
+                    {deletingReq.status !== 'PENDING_ADMIN' && deletingReq.status !== 'REJECTED' && (
+                      <> <strong>Units or materials already sent are NOT moved back</strong>: correct the stock separately if needed.</>
+                    )}
+                  </div>
+                  <label className="flex flex-col gap-1">
+                    <span className="text-slate-500 font-semibold">Reason (optional)</span>
+                    <textarea rows={2} maxLength={300} value={deleteText} onChange={(e) => setDeleteText(e.target.value)} className="khmer rounded-xl border border-slate-300 bg-white px-3 py-2 outline-none focus:border-[#155484]" />
+                  </label>
+                </div>
+                <div className={SIM_FOOTER_CLS}>
+                  <button type="button" onClick={() => setDeletingReq(null)} className={SIM_BTN_CANCEL_CLS}>Cancel</button>
+                  <button type="button" data-req-delete-confirm
+                    onClick={() => { onDeleteRequisition?.(deletingReq.reqId, deleteText.trim()); setDeletingReq(null); }}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-700 hover:bg-rose-800 text-white cursor-pointer transition inline-flex items-center gap-1.5">
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden /> Delete request
+                  </button>
                 </div>
               </RightDrawerFrame>
             )}
@@ -1543,6 +1595,24 @@ const RequisitionsTabComponent: React.FC<RequisitionsTabProps> = ({
                   {/* Footer */}
                   <div className="px-6 py-3.5 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/40 shrink-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      {role === 'SUPER_ADMIN' && onDeleteRequisition && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const r = selectedRequisition;
+                            setSelectedRequisition(null);
+                            setDeletingReq(r);
+                            setDeleteText('');
+                          }}
+                          data-req-delete={selectedRequisition.reqId}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1.5 cursor-pointer transition shadow-2xs active:scale-[0.985]"
+                          title="Delete this request (Super Admin)"
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden />
+                          <span>Delete</span>
+                        </button>
+                      )}
                       {selectedRequisition.status === 'PENDING_ADMIN' && (
                         <>
                           {Boolean(onEditRequisition) && selectedRequisition.type !== 'STOCK_RETURN' && (

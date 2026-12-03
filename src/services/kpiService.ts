@@ -95,6 +95,8 @@ export interface KpiPointRule {
   subCategory: string;
   description: string;
   points: number;
+  /** (2 Dec 2026) points for Regional staff; null / missing = the same as `points` (Phnom Penh) */
+  pointsRegional?: number | null;
   unit: string;
   active: boolean;
   isSystem: boolean;
@@ -102,6 +104,13 @@ export interface KpiPointRule {
   updatedBy: string | null;
   updatedAt: string | null;
 }
+
+/** (2 Dec 2026) the targets that can differ for Regional staff */
+export const KPI_REGIONAL_TARGET_KEYS = [
+  'branchDailyTarget', 'branchWeeklyTarget', 'branchMonthlyTarget', 'branchQuarterlyTarget',
+  'staffDailyTarget', 'staffWeeklyTarget', 'staffMonthlyTarget', 'staffQuarterlyTarget',
+] as const;
+export type KpiRegionalTargetKey = typeof KPI_REGIONAL_TARGET_KEYS[number];
 
 export interface KpiTargets {
   branchDailyTarget: number;
@@ -116,8 +125,35 @@ export interface KpiTargets {
   excludeHolidays: boolean;
   holidayDaysCount: number;
   workingDaysMode: 'mon_fri' | 'mon_sat' | 'custom';
+  /** (2 Dec 2026) Regional targets; null / missing = the same as Phnom Penh */
+  regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
   updatedBy: string | null;
   updatedAt: string | null;
+}
+
+/** (2 Dec 2026) The targets of a region: Regional staff use each Regional target that is set, else the Phnom Penh one. */
+export function kpiTargetsForRegion(t: KpiTargets, regional: boolean): KpiTargets {
+  if (!regional || !t.regional) return t;
+  const out: KpiTargets = { ...t };
+  for (const k of KPI_REGIONAL_TARGET_KEYS) {
+    const v = t.regional[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
+
+/** (2 Dec 2026) The point rules for Regional staff: each task's Regional points when set, else its Phnom Penh points. */
+export function kpiRegionalRuleMap(ruleMap: Map<string, KpiPointRule>): Map<string, KpiPointRule> {
+  const out = new Map<string, KpiPointRule>();
+  ruleMap.forEach((r, code) => {
+    out.set(code, typeof r.pointsRegional === 'number' && Number.isFinite(r.pointsRegional) ? { ...r, points: r.pointsRegional } : r);
+  });
+  return out;
+}
+
+/** (2 Dec 2026) True when at least one task has Regional points different from its Phnom Penh points. */
+export function kpiHasRegionalPoints(rules: KpiPointRule[]): boolean {
+  return rules.some((r) => typeof r.pointsRegional === 'number' && Number.isFinite(r.pointsRegional) && r.pointsRegional !== r.points);
 }
 
 export interface KpiRawCounts {
@@ -691,6 +727,7 @@ function mapRule(r: any): KpiPointRule {
     subCategory: String(r.sub_category || ''),
     description: String(r.description || ''),
     points: Number(r.points) || 0,
+    pointsRegional: r.points_regional === null || r.points_regional === undefined || r.points_regional === '' ? null : Number(r.points_regional),
     unit: String(r.unit || 'per task'),
     active: r.active !== false,
     isSystem: !!r.is_system,
@@ -699,6 +736,9 @@ function mapRule(r: any): KpiPointRule {
     updatedAt: r.updated_at || null,
   };
 }
+
+const numOrNull = (v: unknown): number | null =>
+  v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapTargets(t: any): KpiTargets {
@@ -715,6 +755,16 @@ function mapTargets(t: any): KpiTargets {
     excludeHolidays: t?.exclude_holidays !== undefined ? Boolean(t.exclude_holidays) : true,
     holidayDaysCount: Number(t?.holiday_days_count) || 0,
     workingDaysMode: (t?.working_days_mode as any) || 'mon_fri',
+    regional: {
+      branchDailyTarget: numOrNull(t?.reg_branch_daily_target),
+      branchWeeklyTarget: numOrNull(t?.reg_branch_weekly_target),
+      branchMonthlyTarget: numOrNull(t?.reg_branch_monthly_target),
+      branchQuarterlyTarget: numOrNull(t?.reg_branch_quarterly_target),
+      staffDailyTarget: numOrNull(t?.reg_staff_daily_target),
+      staffWeeklyTarget: numOrNull(t?.reg_staff_weekly_target),
+      staffMonthlyTarget: numOrNull(t?.reg_staff_monthly_target),
+      staffQuarterlyTarget: numOrNull(t?.reg_staff_quarterly_target),
+    },
     updatedBy: t?.updated_by || null,
     updatedAt: t?.updated_at || null,
   };
@@ -940,6 +990,8 @@ export async function saveKpiRuleOnServer(rule: {
   subCategory: string;
   description: string;
   points: number;
+  /** undefined = keep the saved Regional points; null = the same as Phnom Penh */
+  pointsRegional?: number | null;
   unit: string;
   active: boolean;
   sortOrder?: number;
@@ -951,6 +1003,7 @@ export async function saveKpiRuleOnServer(rule: {
       sub_category: rule.subCategory,
       description: rule.description,
       points: rule.points,
+      ...(rule.pointsRegional !== undefined ? { points_regional: rule.pointsRegional } : {}),
       unit: rule.unit,
       active: rule.active,
       sort_order: rule.sortOrder ?? 100,
@@ -1082,7 +1135,19 @@ export async function saveKpiTargetsOnServer(targets: {
   excludeHolidays?: boolean;
   holidayDaysCount?: number;
   workingDaysMode?: 'mon_fri' | 'mon_sat' | 'custom';
+  /** (2 Dec 2026) Regional targets: undefined = keep, null = the same as Phnom Penh */
+  regional?: Partial<Record<KpiRegionalTargetKey, number | null>>;
 }): Promise<KpiTargets> {
+  const reg: Record<string, number | null> = {};
+  const snake: Record<KpiRegionalTargetKey, string> = {
+    branchDailyTarget: 'reg_branch_daily_target', branchWeeklyTarget: 'reg_branch_weekly_target',
+    branchMonthlyTarget: 'reg_branch_monthly_target', branchQuarterlyTarget: 'reg_branch_quarterly_target',
+    staffDailyTarget: 'reg_staff_daily_target', staffWeeklyTarget: 'reg_staff_weekly_target',
+    staffMonthlyTarget: 'reg_staff_monthly_target', staffQuarterlyTarget: 'reg_staff_quarterly_target',
+  };
+  if (targets.regional) {
+    for (const k of KPI_REGIONAL_TARGET_KEYS) if (k in targets.regional) reg[snake[k]] = targets.regional[k] ?? null;
+  }
   const { data, error } = await supabase.rpc('kpi_save_targets', {
     p: {
       branch_daily_target: targets.branchDailyTarget,
@@ -1097,6 +1162,7 @@ export async function saveKpiTargetsOnServer(targets: {
       exclude_holidays: targets.excludeHolidays ?? true,
       holiday_days_count: targets.holidayDaysCount ?? 0,
       working_days_mode: targets.workingDaysMode ?? 'mon_sat',
+      ...reg,
     },
   });
   if (error) throw new Error(error.message);

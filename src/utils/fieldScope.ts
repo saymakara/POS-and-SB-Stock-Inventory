@@ -212,7 +212,22 @@ export interface PpDirectoryMemberRef {
   empId: string;
   name: string;
   branchId: string;
+  /** (2 Dec 2026) Regional staff (Merchant Visit Staff tab "Region", else the branch's region) */
+  isRegional?: boolean;
 }
+
+/** (2 Dec 2026) A Merchant Visit staff member (Staff tab), for the Dashboard / KPI scope */
+export interface MvStaffLike {
+  staffId: string;
+  name: string;
+  branchId: string;
+  region: 'Phnom Penh' | 'Regional';
+  active: boolean;
+  inSheet: boolean;
+}
+
+/** (2 Dec 2026) which staff a screen shows: Phnom Penh (the stock screens), Regional, or both (Dashboard "All") */
+export type StaffRegionScope = 'PHNOM_PENH' | 'REGIONAL' | 'ALL';
 
 export interface PpDirectoryScope {
   hasDirectory: boolean;
@@ -243,8 +258,14 @@ export interface PpDirectoryScope {
 export function buildPpDirectoryScope(
   branches: Branch[],
   users: User[],
-  cachedStaff?: DirectoryStaffLike[] | null
+  cachedStaff?: DirectoryStaffLike[] | null,
+  opts?: { region?: StaffRegionScope; mvStaff?: MvStaffLike[] | null }
 ): PpDirectoryScope {
+  // (2 Dec 2026) the Dashboard can show Phnom Penh, Regional or both; every other screen stays Phnom Penh (the default)
+  const region: StaffRegionScope = opts?.region || 'PHNOM_PENH';
+  const regionOk = (isRegional: boolean) => region === 'ALL' || (region === 'REGIONAL') === isRegional;
+  const mvRegion = new Map<string, 'Phnom Penh' | 'Regional'>();
+  (opts?.mvStaff || []).forEach((m) => { if (m.staffId) mvRegion.set(m.staffId.trim().toLowerCase(), m.region); });
   const branchById = new Map<string, Branch>();
   branches.forEach((b) => {
     if (b.id) branchById.set(String(b.id).trim(), b);
@@ -256,8 +277,8 @@ export function buildPpDirectoryScope(
     const name = String(branchName || '').trim();
     if (!id && !name) return true;
     const brObj = id ? branchById.get(id) : undefined;
-    if (brObj) return isPhnomPenhBranch(brObj);
-    return isPhnomPenhBranch({ id, code: id, name });
+    const pp = brObj ? isPhnomPenhBranch(brObj) : isPhnomPenhBranch({ id, code: id, name });
+    return regionOk(!pp);
   };
 
   const locOverrides = loadStaffLocationOverrides();
@@ -280,10 +301,14 @@ export function buildPpDirectoryScope(
     if (!empId && !name) return;
 
     const loc = String((empId && locOverrides[empId]) || locationRaw || 'Phnom Penh').trim();
-    if (loc && !/phnom\s*penh|head\s*office/i.test(loc)) return;
-    if (branchId && !isBranchInScope(branchId, '')) return;
+    const brObj = branchId ? branchById.get(branchId) : undefined;
+    const branchPp = !branchId || (brObj ? isPhnomPenhBranch(brObj) : isPhnomPenhBranch({ id: branchId, code: branchId, name: '' }));
+    const mvReg = empId ? mvRegion.get(empId.toLowerCase()) : undefined;
+    const isRegional = mvReg ? mvReg === 'Regional' : (!branchPp || (!!loc && !/phnom\s*penh|head\s*office/i.test(loc)));
+    if (!regionOk(isRegional)) return;
+    if (memberByEmpId.has(empId) && empId) return;                    // (already in the list)
 
-    const member: PpDirectoryMemberRef = { empId, name, branchId };
+    const member: PpDirectoryMemberRef = { empId, name, branchId, isRegional };
     if (empId) {
       eligibleEmpIds.add(empId);
       eligibleEmpIds.add(empId.toLowerCase());
@@ -313,8 +338,11 @@ export function buildPpDirectoryScope(
       registerIfEligible(u.empId || u.uid, u.name, u.branchId, u.location, u.status !== 'Suspended')
     );
   }
+  // (2 Dec 2026) the Merchant Visit app's staff (Staff tab), only when asked for (Dashboard)
+  const mvLive = (opts?.mvStaff || []).filter((m) => m.active && m.inSheet);
+  mvLive.forEach((m) => registerIfEligible(m.staffId, m.name, m.branchId, m.region, true));
 
-  const hasDirectory = hasCached || hasUsers;
+  const hasDirectory = hasCached || hasUsers || mvLive.length > 0;
   const aliases = getStaffAliases();
 
   const findDirectoryMember = (rawStaff?: string | null, staffId?: string | null): PpDirectoryMemberRef | null => {
@@ -365,7 +393,7 @@ export function buildPpDirectoryScope(
     if (!idActive && !rawActive) return true;
 
     if (!hasDirectory) {
-      return !REGIONAL_KEYWORD_REGEX.test(`${idActive} ${rawActive}`);
+      return region !== 'PHNOM_PENH' || !REGIONAL_KEYWORD_REGEX.test(`${idActive} ${rawActive}`);
     }
     return Boolean(findDirectoryMember(rawActive, idActive));
   };
@@ -387,10 +415,12 @@ export function buildPpDirectoryScope(
     const rawTrim = String(staffName || '').trim();
     const fbId = String(fallbackBranchId || '').trim();
     const fbName = String(fallbackBranchName || '').trim();
-    if (REGIONAL_KEYWORD_REGEX.test(`${idTrim} ${rawTrim} ${fbId} ${fbName}`)) return null;
+    if (region === 'PHNOM_PENH' && REGIONAL_KEYWORD_REGEX.test(`${idTrim} ${rawTrim} ${fbId} ${fbName}`)) return null;
     const hasBranch = (fbId && fbId.toUpperCase() !== 'UNASSIGNED') || Boolean(fbName);
     if (!hasBranch || !isBranchInScope(fbId, fbName)) return null;
-    return { empId: idTrim, name: rawTrim || idTrim, branchId: fbId || 'UNASSIGNED' };
+    const fbObj = branchById.get(fbId);
+    const fbRegional = !(fbObj ? isPhnomPenhBranch(fbObj) : isPhnomPenhBranch({ id: fbId, code: fbId, name: fbName }));
+    return { empId: idTrim, name: rawTrim || idTrim, branchId: fbId || 'UNASSIGNED', isRegional: fbRegional };
   };
 
   const isDeviceInScope = (

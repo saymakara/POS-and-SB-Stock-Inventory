@@ -81,8 +81,8 @@ import {
   SIM_BTN_PRIMARY_CLS,
 } from './components/RightDrawerShell';
 import { isSupabaseConfigured } from './lib/supabase';
-import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
-import { onPortalSync, type SyncDomain } from './utils/portalSync';
+import { fetchDevicesFromSupabase, fetchDevicesChangedSince, countDevicesOnServer, fetchConfiguringDevicesFromSupabase, hydrateDevicePushFromHistory, saveDevicePushStatusToSupabase, fetchDevicesPageFromSupabase, fetchDeviceStageCountsFromSupabase, type DeviceStageSummary, type DeviceQueryParams, fetchRequisitionsFromSupabase, subscribeToRealtimeChanges, subscribeToAllPortalChanges, saveDevicesStrict, saveRequisitionStrict, deleteDevicesOnServer, confirmReceiptOnServer, writeAuditLog, fetchHistoricalMerchantsFromSupabase, insertHistoricalMerchantToSupabase, countPendingFieldEventsByType, subscribeToFieldEvents, dispatchRequisitionOnServer, dispatchRequestWithMaterialsOnServer, rejectRequisitionOnServer, deleteRequisitionsOnServer, receiveReturnOnServer, fetchBranchesFromSupabase, saveBranchOnServer, StaffAccount, renameDeviceSerialOnServer, subscribeToOnlinePresence, OnlineOperatorPresence, commitStockBatch, type StockBatchRowError, type BatchCommitResult, fetchNotificationReads, readLocalNotifReads, markNotificationIdsRead, subscribeToNotificationReads } from './services/supabaseService';
+import { onPortalSync, emitPortalSync, type SyncDomain } from './utils/portalSync';
 import { signOutEverywhere, clearLocalCaches } from './components/AuthGate';
 import {
   setErrorLoggerContext,
@@ -3859,6 +3859,21 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
     finish();
   };
 
+  // (2 Dec 2026) Super Admin: delete a stock request
+  const handleDeleteRequisition = (reqId: string, reason: string) => {
+    if (role !== 'SUPER_ADMIN') { triggerToast('Only a Super Admin can delete stock requests.'); return; }
+    if (!isSupabaseConfigured) {
+      setRequisitions((prev) => prev.filter((r) => r.reqId !== reqId));
+      triggerToast(`Request ${reqId} deleted.`);
+      return;
+    }
+    deleteRequisitionsOnServer([reqId], reason).then((r) => {
+      setRequisitions((prev) => prev.filter((x) => !r.ids.includes(x.reqId) && x.reqId !== reqId));
+      emitPortalSync(['requisitions'], { broadcast: true, skipInvalidate: true });
+      triggerToast(r.deleted ? `Request ${reqId} deleted.` : `Request ${reqId} was already deleted.`);
+    }).catch((e) => triggerToast(e instanceof Error ? e.message : String(e)));
+  };
+
   const handleConfirmFulfillment = (selectedSerials: string[]) => {
     if (!fulfillingRequisition) return;
     const chosen = new Set(selectedSerials);
@@ -4914,6 +4929,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                       onApproveRequisition={handleApproveRequisition}
                       onApproveReturnRequisition={handleApproveReturnRequisition}
                       onRejectRequisition={handleRejectRequisition}
+                      onDeleteRequisition={handleDeleteRequisition}
                       onReceiveRequisition={handleReceiveRequisition}
                       theme={theme}
                       onEditRequisition={handleEditRequisition}

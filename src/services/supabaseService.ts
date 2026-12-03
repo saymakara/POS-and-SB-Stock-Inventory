@@ -1638,6 +1638,20 @@ export async function dispatchRequestWithMaterialsOnServer(
   }
 }
 
+/** (2 Dec 2026) Super Admin: delete stock requests (a copy is kept in the database; stock already sent is not moved back). */
+export async function deleteRequisitionsOnServer(reqIds: string[], reason: string): Promise<{ deleted: number; ids: string[] }> {
+  const { data, error } = await supabase.rpc('admin_delete_requisitions', { p: { ids: reqIds, reason } });
+  if (error) {
+    if (/admin_delete_requisitions|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run the SQL of 2 Dec 2026 (20261202_02_auto_approve_and_request_delete.sql) first.');
+    }
+    throw new Error(error.message);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = data || {};
+  return { deleted: Number(d.deleted) || 0, ids: Array.isArray(d.ids) ? d.ids.map(String) : [] };
+}
+
 export async function rejectRequisitionOnServer(reqId: string, reason: string): Promise<void> {
   try {
     const { error } = await supabase.rpc('admin_reject_requisition', { p_req_id: reqId, p_reason: reason });
