@@ -5456,6 +5456,7 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                 activeBranchId={selectedBranch}
                 theme={theme}
                 operatorLabel={operatorLabel}
+                deviceKind={productType}
               />
             </Suspense>
           )}
