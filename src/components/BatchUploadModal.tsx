@@ -19,7 +19,6 @@ import {
   Copy,
   ChevronDown,
   ChevronUp,
-  Building2,
   Layers,
   FileText,
   Ban,
@@ -282,55 +281,6 @@ const isDate = (v: string) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 };
 
-/** A branch picker you can type into: matches the code or any part of the name. */
-const BranchSearch: React.FC<{
-  value: string;
-  branches: Branch[];
-  inputClass: string;
-  onChange: (id: string) => void;
-}> = ({ value, branches, inputClass, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const current = branches.find((b) => b.id === value);
-  const label = current ? `${current.id} · ${current.name}` : '';
-  const list = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return branches.filter((b) => !t || b.id.toLowerCase().includes(t) || b.name.toLowerCase().includes(t)).slice(0, 60);
-  }, [branches, q]);
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        role="combobox"
-        aria-expanded={open}
-        aria-label="Fallback branch"
-        value={open ? q : label}
-        placeholder="Search branch code or name…"
-        onFocus={() => { setQ(''); setOpen(true); }}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onBlur={() => setTimeout(() => setOpen(false), 120)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && list[0]) { e.preventDefault(); onChange(list[0].id); setOpen(false); (e.target as HTMLInputElement).blur(); }
-          if (e.key === 'Escape') { setOpen(false); (e.target as HTMLInputElement).blur(); }
-        }}
-        className={`w-full rounded-xl px-3 py-1.5 text-xs font-semibold border transition ${inputClass}`}
-      />
-      {open && (
-        <ul role="listbox" className="absolute z-30 mt-1 w-full max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg py-1 text-xs">
-          {list.length === 0 && <li className="px-3 py-2 text-slate-500">No branch matches.</li>}
-          {list.map((b) => (
-            <li key={b.id} role="option" aria-selected={b.id === value}
-              onMouseDown={(e) => { e.preventDefault(); onChange(b.id); setOpen(false); }}
-              className={`px-3 py-1.5 cursor-pointer hover:bg-slate-100 ${b.id === value ? 'bg-sky-50 font-semibold' : ''}`}>
-              <span className="font-mono">{b.id}</span> · {b.name}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-};
-
 export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   isOpen,
   onClose,
@@ -343,7 +293,6 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
   deviceKind = null,
 }) => {
   const kindLabel = deviceKind || 'Hardware';
-  const otherKind: 'POS Terminal' | 'Sound Box' | null = deviceKind ? (deviceKind === 'POS Terminal' ? 'Sound Box' : 'POS Terminal') : null;
   const showPos = deviceKind !== 'Sound Box';
   const showSb = deviceKind !== 'POS Terminal';
   const directoryUsers: User[] = useMemo(() => {
@@ -1568,8 +1517,8 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                 </div>
                 <p className="text-[11.5px] text-slate-300 mt-0.5 truncate">
                   {deviceKind
-                    ? `${deviceKind} serials only · ${otherKind} serials are uploaded from the ${otherKind} page · saved all at once or not at all`
-                    : 'Every row checked before upload and again on the server · saved all at once or not at all'}
+                    ? `${deviceKind} serials only`
+                    : 'POS Terminal and Sound Box serials'}
                 </p>
               </div>
             </div>
@@ -1611,10 +1560,6 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-100 dark:bg-slate-800/60 px-2.5 py-1 rounded-full border border-slate-200/80 dark:border-slate-700/60">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Client-Side Pre-Validation Active</span>
-          </div>
         </div>
 
         {batchStep === 'INPUT' ? (
@@ -1729,108 +1674,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                 </div>
               )}
 
-              {/* Target Fallback Stock Location & Stage Bar */}
-              <div
-                className={`p-4 rounded-2xl border transition-all ${
-                  isLight
-                    ? 'bg-white/90 border-slate-200/90 shadow-2xs'
-                    : 'bg-slate-900/70 border-slate-800 shadow-2xs'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="p-1.5 rounded-lg bg-[#155484]/10 dark:bg-sky-400/10 text-[#155484] dark:text-sky-300">
-                      <Building2 className="w-3.5 h-3.5" />
-                    </span>
-                    <div>
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        Default Target Location &amp; Stage
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-normal ml-2 hidden sm:inline">
-                        Applied automatically when omitted in CSV rows
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/60">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />
-                    <span className="font-semibold">{activeCycleSchema.name}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Fallback Branch
-                    </label>
-                    <BranchSearch
-                      value={defaultBranchId}
-                      branches={branches}
-                      inputClass={inputClass}
-                      onChange={(nextId) => {
-                        setDefaultBranchId(nextId);
-                        setDefaultStage(nextId === '100' ? 'HQ_STOCK' : 'BRANCH_RESERVE');
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Fallback Lifecycle Stage
-                    </label>
-                    <select
-                      value={defaultStage}
-                      onChange={(e) =>
-                        handleSelectStage(e.target.value as LifecycleStage)
-                      }
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-normal border transition ${inputClass}`}
-                    >
-                      <option value="HQ_STOCK">Admin HQ Stock (Branch Code 100)</option>
-                      <option value="BRANCH_RESERVE">Branch Reserve (Stock-In / Allocation)</option>
-                      <option value="CONFIGURING">Under Configuring (Merchant Setup)</option>
-                      <option value="COMPLETE">Installed Live (Active Store)</option>
-                      <option value="LOST">Device Lost / Missing</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                        Assigned Receiving Staff
-                      </label>
-                      {defaultStage === 'BRANCH_RESERVE' && (
-                        <span className="text-[9px] font-bold text-rose-500 bg-rose-500/10 px-1 rounded">
-                          REQUIRED
-                        </span>
-                      )}
-                    </div>
-                    <select
-                      value={defaultStaff}
-                      onChange={(e) => setDefaultStaff(e.target.value)}
-                      className={`w-full rounded-xl px-3 py-1.5 text-xs font-normal border transition ${inputClass}`}
-                    >
-                      <option value="">-- Select Receiving Staff --</option>
-                      {branchStaffOptions.map((s: any) => (
-                        <option key={s.uid || s.name} value={s.name}>
-                          {s.name} {s.empId ? `(${s.empId})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Sleek inline guidance strip */}
-                <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300 shrink-0">{activeCycleSchema.name}:</span>
-                    <span className="truncate">{activeCycleSchema.description}</span>
-                  </div>
-                  <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
-                    {activeCycleSchema.badge.replace(/REQUIRED/g, 'Required').replace(/DYNAMICALLY/g, 'Dynamically')}
-                  </span>
-                </div>
-              </div>
-
+              {/* (3 Dec 2026) the Default Target Location & Stage card was removed: rows with no branch / stage go to Head Office (100), Admin HQ Stock */}
               {/* METHOD A: TABLE CSV FILE UPLOAD & TEMPLATE */}
               {method === 'tableCsv' && (
                 <div className="flex flex-col gap-2.5">
@@ -1873,7 +1717,7 @@ export const BatchUploadModal: React.FC<BatchUploadModalProps> = ({
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          Drag &amp; drop <code>.csv</code> file or click to browse. Validated client-side before any write.
+                          Drag &amp; drop <code>.csv</code> file or click to browse.
                         </p>
                       </div>
                     </div>
