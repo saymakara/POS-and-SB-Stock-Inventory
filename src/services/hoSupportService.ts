@@ -19,6 +19,15 @@ export interface HoStaff {
   name: string;
   branch: string;
 }
+/** The signed-in user (SQL 20261204_02). can_all: Super Admin / Admin HQ who is not HO Support -> every HO staff member;
+ *  else an HO Support staff member recording their own KPI. days: how far back an entry can be dated. */
+export interface HoMe {
+  staffId: string;
+  name: string;
+  isHo: boolean;
+  canAll: boolean;
+  days: number;
+}
 export interface HoEntry {
   batch: string;
   staffId: string;
@@ -45,7 +54,7 @@ export function hoTaskCode(name: string): string {
   return ('MV_HO_' + core).slice(0, 40).replace(/_+$/, '');
 }
 
-export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[] }> {
+export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[]; me: HoMe | null }> {
   const { data, error } = await supabase.rpc('ho_support_setup');
   if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,6 +69,11 @@ export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[
     staff: (Array.isArray(d.staff) ? d.staff : []).map((s: any) => ({
       staffId: String(s.staff_id || ''), name: String(s.name || s.staff_id || ''), branch: String(s.branch || ''),
     })).filter((s: HoStaff) => s.staffId),
+    // null: the SQL of 20261204_02 is not run yet (then every Admin works as before: all HO staff, 31 days)
+    me: d.me && d.me.staff_id ? {
+      staffId: String(d.me.staff_id), name: String(d.me.name || d.me.staff_id), isHo: d.me.is_ho === true,
+      canAll: d.me.can_all !== false, days: Number(d.me.days) || 31,
+    } : null,
   };
 }
 

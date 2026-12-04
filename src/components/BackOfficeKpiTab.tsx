@@ -1,18 +1,20 @@
 /**
- * (4 Dec 2026, 4.14) Sidebar -> Back Office KPI (Admin / Super Admin): ONLY the place to record the daily KPI tasks of
- * Head Office (HO Support) staff, who do not use the Merchant Visit app. Field staff record theirs in the app; back
- * office staff are recorded here. Everything else is where it is for every staff member:
+ * (4 Dec 2026, 4.14) Sidebar -> Back Office KPI: the place where back office (HO Support) staff, who do not use the
+ * Merchant Visit app, record their daily KPI tasks with their own portal sign-in. Field staff record theirs in the app.
+ *   - HO Support staff ("My daily KPI"): only their own tasks, today or up to 7 days back; they see and can delete only
+ *     their own entries.
+ *   - Super Admin / Admin HQ who is not HO Support: every HO staff member (check who is updated, correct entries), 31 days.
+ *   (decided and checked on the server: SQL 20261204_02_back_office_self_entry.sql)
  *   - the tasks and their points: Settings -> KPI Points & Rules ("Back Office task", code MV_HO_<NAME>)
  *   - the results (points, task count, targets, ranking): KPI Performance
  * Each entry is saved as Merchant Visit task(s) of that staff member, so KPI Performance counts it like an app task.
- * Database: 20261204_01_mv_4_13_ho_support_staff_zone_leads.sql (no new SQL for this page).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase, CalendarDays, CheckCircle2, CircleDashed, FileSpreadsheet, ListChecks, Loader2, Minus, Plus, RefreshCw, Save,
   Search, Settings, Trash2, Trophy, Users, AlertTriangle,
 } from 'lucide-react';
-import { addHoEntry, deleteHoEntry, fetchHoEntries, fetchHoSetup, type HoEntry, type HoStaff, type HoTask } from '../services/hoSupportService';
+import { addHoEntry, deleteHoEntry, fetchHoEntries, fetchHoSetup, type HoEntry, type HoMe, type HoStaff, type HoTask } from '../services/hoSupportService';
 import { todayPP, addDaysYmd } from '../utils/time';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
@@ -47,12 +49,14 @@ export interface BackOfficeKpiTabProps {
 }
 
 export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, triggerToast, onOpenKpiSettings, onOpenKpiPerformance }) => {
-  const isAdmin = role === 'SUPER_ADMIN' || role === 'ADMIN';
   const today = todayPP();
 
   const [tasks, setTasks] = useState<HoTask[]>([]);
   const [staff, setStaff] = useState<HoStaff[]>([]);
   const [entries, setEntries] = useState<HoEntry[]>([]);
+  // (4 Dec 2026) the signed-in user: an HO Support staff member records only their own KPI ("My daily KPI");
+  // Super Admin / Admin HQ who is not HO Support records for every HO staff member. Checked again on the server.
+  const [me, setMe] = useState<HoMe | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
 
@@ -79,13 +83,18 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       setTasks(s.tasks);
       setStaff(s.staff);
       setEntries(e);
+      setMe(s.me);
+      if (s.me && s.me.isHo) setStaffId((cur) => cur || s.me!.staffId);   // HO staff: themselves
     } catch (x) {
       setErr(x instanceof Error ? x.message : String(x));
     } finally {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { if (isAdmin) void load(); else setLoading(false); }, [isAdmin, load]);
+  useEffect(() => { void load(); }, [load]);                       // who may use it: decided by the server
+
+  const selfMode = !!me && !me.canAll;
+  const backDays = me ? me.days : 31;
 
   const activeTasks = useMemo(() => tasks.filter((t) => t.active), [tasks]);
   const staffName = useMemo(() => new Map(staff.map((s) => [s.staffId, s.name])), [staff]);
@@ -99,12 +108,23 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     return { rows, done: rows.filter((r) => r.qty > 0).length };
   }, [entries, staff, day]);
 
+  // HO staff: their own last 7 days (tap a day to record for it)
+  const myDays = useMemo(() => {
+    const out: Array<{ day: string; qty: number }> = [];
+    for (let i = 0; i <= Math.min(backDays, 7); i++) {
+      const d = addDaysYmd(today, -i);
+      out.push({ day: d, qty: entries.filter((e) => e.day === d && e.staffId === staffId).reduce((n, e) => n + e.qty, 0) });
+    }
+    return out;
+  }, [entries, staffId, today, backDays]);
+  const canDelete = (e: HoEntry) => !selfMode || e.day >= addDaysYmd(today, -backDays);
+
   // ── daily entry ──
   const formQty = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0), 0), [activeTasks, qtys]);
   const alreadyThatDay = useMemo(() => entries.filter((e) => e.staffId === staffId && e.day === day), [entries, staffId, day]);
   const setQty = (code: string, v: number) => setQtys((m) => ({ ...m, [code]: Math.max(0, Math.min(MAX_QTY, Math.round(Number.isFinite(v) ? v : 0))) }));
-  const dayOk = !!day && day <= today && day >= addDaysYmd(today, -31);
-  const canSave = isAdmin && !!staffId && dayOk && formQty > 0 && !saving;
+  const dayOk = !!day && day <= today && day >= addDaysYmd(today, -backDays);
+  const canSave = !!staffId && dayOk && formQty > 0 && !saving;
 
   const saveDaily = async () => {
     if (!canSave) return;
@@ -123,7 +143,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     if (!failed.length) setNote('');
     try { setEntries(await fetchHoEntries(LOAD_DAYS)); } catch { /* the next refresh shows them */ }
     const who = staffName.get(staffId) || staffId;
-    if (done.length) triggerToast(`Saved for ${who} (${fmtDay(day)}): ${done.length} task${done.length === 1 ? '' : 's'}. KPI Performance updated.`);
+    if (done.length) triggerToast(`Saved${selfMode ? '' : ` for ${who}`} (${fmtDay(day)}): ${done.length} task${done.length === 1 ? '' : 's'}. KPI Performance updated.`);
     if (failed.length) triggerToast(`Not saved: ${failed.join(' · ')}`);
     setSaving(false);
   };
@@ -163,14 +183,6 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
       filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, e.note, e.recordedBy]));
   };
 
-  if (!isAdmin) {
-    return (
-      <div className={`${CARD} p-8 text-center text-sm text-slate-600`} aria-label="Back Office KPI">
-        Back Office KPI is available to Admin HQ only.
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-5 sm:gap-6 apple-tab-panel" aria-label="Back Office KPI" data-bo-kpi>
       {/* header */}
@@ -179,10 +191,12 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
           <div className="space-y-2 max-w-3xl">
             <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-medium tracking-tight flex items-center gap-3 text-slate-900 leading-tight">
               <Briefcase className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 text-[#002F4A]" aria-hidden />
-              <span>Back Office KPI <span className="text-slate-500 font-normal text-xl sm:text-2xl">· daily input</span></span>
+              <span>{selfMode ? 'My daily KPI' : 'Back Office KPI'} <span className="text-slate-500 font-normal text-xl sm:text-2xl">· {selfMode ? me!.name : 'daily input'}</span></span>
             </h1>
-            <p className="text-sm sm:text-base leading-relaxed text-slate-600">
-              Field staff record their KPI tasks in the Merchant Visit app; Head Office staff are recorded here. The results are in KPI Performance, and the tasks and points are set in Settings → KPI Points &amp; Rules.
+            <p className="text-sm sm:text-base leading-relaxed text-slate-600" data-bo-intro>
+              {selfMode
+                ? <>Record the KPI tasks you did each day: today or up to {backDays} days back. Field staff use the Merchant Visit app; back office staff record here. Your results are in KPI Performance.</>
+                : <>Field staff record their KPI tasks in the Merchant Visit app; back office staff record theirs here with their own portal sign-in. The results are in KPI Performance, and the tasks and points are set in Settings → KPI Points &amp; Rules.</>}
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
@@ -209,17 +223,19 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
         {/* daily entry */}
         <section ref={formRef} className={`${CARD} xl:col-span-7 p-5 sm:p-6 scroll-mt-4`} data-bo-form>
           <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><CalendarDays className="w-4 h-4 text-[#1e5b88]" aria-hidden />Daily entry</h2>
-          <p className="text-[12px] text-slate-500 mt-0.5">Choose the staff member and the date, enter how many of each task, then save.</p>
+          <p className="text-[12px] text-slate-500 mt-0.5">{selfMode ? 'Choose the date' : 'Choose the staff member and the date'}, enter how many of each task, then save.</p>
 
           {loading && !tasks.length && !err ? (
             <div className="py-10 flex items-center justify-center text-xs text-slate-500 gap-2"><Loader2 className="w-4 h-4 animate-spin" />Loading…</div>
+          ) : err && !tasks.length ? (
+            <p className="mt-4 text-[13px] text-slate-600">Back Office KPI could not be opened (see the message above).</p>
           ) : staff.length === 0 ? (
-            <p className="mt-4 text-[13px] text-slate-600">No Head Office staff yet. Set the KPI role “HO Support” in Staff Directory → Merchant Visit Staff.</p>
+            <p className="mt-4 text-[13px] text-slate-600">No back office (HO Support) staff yet. Set the KPI role “HO Support” in Staff Directory → Merchant Visit Staff.</p>
           ) : activeTasks.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900" data-bo-no-tasks>
               <p className="font-semibold">No Back Office task yet.</p>
               <p className="mt-1">
-                Super Admin adds them in Settings → KPI Points &amp; Rules → <b>Add KPI Task</b>, with <b>Back Office task</b> ticked (name, category and points).
+                {selfMode ? 'Ask Admin HQ to add them. ' : ''}Super Admin adds them in Settings → KPI Points &amp; Rules → <b>Add KPI Task</b>, with <b>Back Office task</b> ticked (name, category and points).
                 They then appear here.
               </p>
               {onOpenKpiSettings && role === 'SUPER_ADMIN' && (
@@ -231,18 +247,24 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
           ) : (
             <>
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[12px] font-medium text-slate-600">Staff
-                  <select className={INPUT} value={staffId} onChange={(e) => setStaffId(e.target.value)} data-bo-staff>
-                    <option value="">Choose staff…</option>
-                    {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name} ({s.staffId})</option>)}
-                  </select>
-                </label>
+                {selfMode ? (
+                  <div className="text-[12px] font-medium text-slate-600">Staff
+                    <div className={`${INPUT} bg-slate-50 text-slate-700`} data-bo-self>{me!.name} ({me!.staffId})</div>
+                  </div>
+                ) : (
+                  <label className="text-[12px] font-medium text-slate-600">Staff
+                    <select className={INPUT} value={staffId} onChange={(e) => setStaffId(e.target.value)} data-bo-staff>
+                      <option value="">Choose staff…</option>
+                      {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name} ({s.staffId}){me && s.staffId === me.staffId ? ' · me' : ''}</option>)}
+                    </select>
+                  </label>
+                )}
                 <label className="text-[12px] font-medium text-slate-600">Date
-                  <input type="date" className={INPUT} value={day} min={addDaysYmd(today, -31)} max={today}
+                  <input type="date" className={INPUT} value={day} min={addDaysYmd(today, -backDays)} max={today}
                     onChange={(e) => setDay(e.target.value)} data-bo-date />
                 </label>
               </div>
-              {!dayOk && <p className="mt-1.5 text-[11.5px] text-amber-700">Date: today or up to 31 days back.</p>}
+              {!dayOk && <p className="mt-1.5 text-[11.5px] text-amber-700">Date: today or up to {backDays} days back.</p>}
 
               <div className="mt-4 rounded-2xl border border-slate-200 divide-y divide-slate-100" data-bo-tasks>
                 {activeTasks.map((t) => {
@@ -270,7 +292,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
               {staffId && alreadyThatDay.length > 0 && (
                 <p className="mt-3 text-[11.5px] text-slate-600 rounded-xl bg-slate-50 border border-slate-200 px-3 py-2" data-bo-already>
-                  Already recorded on {fmtDay(day)}: {alreadyThatDay.map((e) => `${e.task} × ${e.qty}`).join(', ')}. New tasks are added to these.
+                  Already recorded on {fmtDay(day)}: {[...alreadyThatDay.reduce((m, e) => m.set(e.task, (m.get(e.task) || 0) + e.qty), new Map<string, number>())].map(([t, n]) => `${t} × ${n}`).join(', ')}. New tasks are added to these.
                 </p>
               )}
 
@@ -287,7 +309,32 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
           )}
         </section>
 
+        {/* HO staff: my last days */}
+        {selfMode && (
+          <section className={`${CARD} xl:col-span-5 p-5 sm:p-6 min-w-0`} data-bo-mydays>
+            <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><CalendarDays className="w-4 h-4 text-[#1e5b88]" aria-hidden />My last days</h2>
+            <p className="text-[12px] text-slate-500 mt-0.5">Tap a day to record or add tasks for it.</p>
+            <ul className="mt-3 divide-y divide-slate-100">
+              {myDays.map((d) => (
+                <li key={d.day}>
+                  <button type="button" onClick={() => { setDay(d.day); formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} data-bo-myday={d.day}
+                    className={`w-full flex items-center gap-2.5 py-2 px-1.5 text-left rounded-lg cursor-pointer hover:bg-slate-50 ${day === d.day ? 'bg-[#f3f8fc]' : ''}`}>
+                    {d.qty > 0
+                      ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-label="Recorded" />
+                      : <CircleDashed className="w-4 h-4 text-slate-400 shrink-0" aria-label="Nothing recorded" />}
+                    <span className="flex-1 text-[13px] text-slate-900">{d.day === today ? 'Today' : fmtDay(d.day)}</span>
+                    <span className={`text-[12px] tabular-nums ${d.qty > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
+                      {d.qty > 0 ? `${num(d.qty)} task${d.qty === 1 ? '' : 's'}` : 'Nothing yet'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {/* who is updated on the chosen day */}
+        {!selfMode && (
         <section className={`${CARD} xl:col-span-5 p-5 sm:p-6 min-w-0`} data-bo-status>
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -316,28 +363,31 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                 </button>
               </li>
             ))}
-            {!dayStatus.rows.length && !loading && <li className="py-6 text-center text-[13px] text-slate-500">No Head Office staff.</li>}
+            {!dayStatus.rows.length && !loading && <li className="py-6 text-center text-[13px] text-slate-500">No back office staff.</li>}
           </ul>
         </section>
+        )}
       </div>
 
       {/* recorded tasks: to check and correct the input */}
       <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-entries>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-[#1e5b88]" aria-hidden />Recorded tasks</h2>
-            <p className="text-[12px] text-slate-500 mt-0.5">{filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks. A wrong entry: delete it and record it again.</p>
+            <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-[#1e5b88]" aria-hidden />{selfMode ? 'My recorded tasks' : 'Recorded tasks'}</h2>
+            <p className="text-[12px] text-slate-500 mt-0.5">{filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks. A wrong entry: delete it and record it again{selfMode ? ` (your own, up to ${backDays} days back; older: ask Admin HQ)` : ''}.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="Period"
               className="px-3 py-2 text-[12.5px] rounded-xl border border-slate-200 bg-white text-slate-800">
               {RANGES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
-            <select value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} aria-label="Staff"
-              className="px-3 py-2 text-[12.5px] rounded-xl border border-slate-200 bg-white text-slate-800 max-w-[220px]">
-              <option value="">All staff</option>
-              {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}
-            </select>
+            {!selfMode && (
+              <select value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} aria-label="Staff"
+                className="px-3 py-2 text-[12.5px] rounded-xl border border-slate-200 bg-white text-slate-800 max-w-[220px]">
+                <option value="">All staff</option>
+                {staff.map((s) => <option key={s.staffId} value={s.staffId}>{s.name}</option>)}
+              </select>
+            )}
             <label className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden />
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search task, note…" aria-label="Search recorded tasks"
@@ -367,8 +417,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   <td className="py-2 pr-3 text-slate-500 max-w-[260px] truncate" title={e.note}>{e.note || '—'}</td>
                   <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{e.recordedBy}</td>
                   <td className="py-2 text-right">
-                    <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch} aria-label={`Delete ${e.task} of ${e.staffName}`}
-                      className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:cursor-wait">
+                    <button type="button" onClick={() => void remove(e)} disabled={delBusy === e.batch || !canDelete(e)} aria-label={`Delete ${e.task} of ${e.staffName}`}
+                      title={canDelete(e) ? 'Delete' : `Older than ${backDays} days: ask Admin HQ`}
+                      className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400">
                       {delBusy === e.batch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                     </button>
                   </td>
