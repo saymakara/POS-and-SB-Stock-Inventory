@@ -85,9 +85,11 @@ as $function$
      and coalesce(x.mid, '') <> '';
 $function$;
 
+revoke all on function public.mv_visits_for_sheet(jsonb) from public, anon, authenticated;
 revoke all on function public.mv_visits_portal_rows(jsonb) from public, anon, authenticated;
 revoke all on function public.mv_visit_dash_counts(jsonb) from public, anon, authenticated;
 revoke all on function public.mv_visit_mid_today(jsonb) from public, anon, authenticated;
+grant execute on function public.mv_visits_for_sheet(jsonb) to service_role;
 grant execute on function public.mv_visits_portal_rows(jsonb) to service_role;
 grant execute on function public.mv_visit_dash_counts(jsonb) to service_role;
 grant execute on function public.mv_visit_mid_today(jsonb) to service_role;

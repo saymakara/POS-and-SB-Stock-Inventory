@@ -225,5 +225,12 @@ begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then execute 'grant execute on function ' || f || ' to service_role'; end if;
   end loop;
 end $g$;
+-- the same, written out (the deploy safety check reads these lines)
+revoke all on function public.mv_next_record_id(jsonb) from public;
+revoke all on function public.mv_visit_submit(jsonb) from public;
+revoke all on function public.mv_visit_set_post(jsonb) from public;
+revoke all on function public.mv_visits_for_sheet(jsonb) from public;
+revoke all on function public.mv_visits_sheeted(jsonb) from public;
+revoke all on function public.mv_visit_staff_stats(jsonb) from public;
 
 notify pgrst, 'reload schema';
