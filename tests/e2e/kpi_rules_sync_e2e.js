@@ -142,6 +142,23 @@ async function api(route) {
   await card.locator('[data-booth-mode="higher"]').check(); await sleep(150);
   ok(!(await card.locator('[data-half-weight]').count()), 'the half-day share setting only shows for "Shared by Booth Tag"');
 
+  // ---- (5 Dec 2026) 0.1 point per task: allowed in the row and in Add KPI Task
+  const kmv = p.locator('tr', { hasText: 'Key Merchant Visit' });
+  await kmv.locator('input[aria-label^="Points for"]').fill('0.1');
+  ok(await kmv.locator('input[aria-label^="Points for"]').evaluate((el) => el.checkValidity()), 'a task row accepts 0.1 pts');
+  await kmv.getByRole('button', { name: /Save/ }).click(); await sleep(800);
+  ok(calls.some((c) => c[0] === 'save' && c[1].code === 'MV_KEY_MERCHANT_VISIT' && c[1].points === 0.1), 'row Save sends 0.1 pts');
+  await p.getByRole('button', { name: /Add KPI Task/ }).click(); await sleep(400);
+  const form = p.locator('form').filter({ hasText: 'KPI Points' });
+  await form.locator('input[placeholder^="e.g. POS_TRAINING"]').fill('POS_TENTH');
+  await form.locator('input[placeholder="e.g. Merchant Staff Training"]').fill('Tenth Point Task');
+  const ptsIn = form.locator('label:has-text("KPI Points") + input');
+  await ptsIn.fill('0.1');
+  ok(await ptsIn.evaluate((el) => el.checkValidity()), 'Add KPI Task accepts 0.1 pts');
+  await form.getByRole('button', { name: /Save/ }).click(); await sleep(1000);
+  ok(calls.some((c) => c[0] === 'save' && c[1].code === 'POS_TENTH' && c[1].points === 0.1), 'Add KPI Task saves 0.1 pts');
+  ok(/Tenth Point Task/.test(await text()) && /0\.1 pts/.test(await text()), 'the new task shows 0.1 pts');
+
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('HARNESS ' + e.message); process.exit(1); });

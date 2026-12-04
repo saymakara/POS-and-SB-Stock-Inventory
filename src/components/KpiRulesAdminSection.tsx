@@ -150,7 +150,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <div className="inline-flex items-center justify-end gap-1">
             <input
               type="number"
-              step="0.5"
+              step="0.1"
               min="0"
               max="10000"
               aria-label={`Points for ${rule.subCategory}`}
@@ -170,7 +170,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
           <div className="inline-flex items-center justify-end gap-1">
             <input
               type="number"
-              step="0.5"
+              step="0.1"
               min="0"
               max="10000"
               aria-label={`Regional points for ${rule.subCategory}`}
@@ -1019,7 +1019,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   <label className="block text-[11px] text-slate-600 mb-1">KPI Points</label>
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.1"
                     min="0"
                     value={newPts}
                     onChange={(e) => setNewPts(e.target.value)}
