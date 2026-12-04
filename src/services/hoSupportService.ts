@@ -19,13 +19,13 @@ export interface HoStaff {
   name: string;
   branch: string;
 }
-/** The signed-in user (SQL 20261204_02). can_all: Super Admin / Admin HQ who is not HO Support -> every HO staff member;
- *  else an HO Support staff member recording their own KPI. days: how far back an entry can be dated. */
+/** The signed-in portal user (SQL 20261204_03): every portal user records only their own daily KPI.
+ *  inKpi: the Staff ID is in the KPI staff list (only then the tasks count in KPI Performance).
+ *  days: how far back an entry can be dated. */
 export interface HoMe {
   staffId: string;
   name: string;
-  isHo: boolean;
-  canAll: boolean;
+  inKpi: boolean;
   days: number;
 }
 export interface HoEntry {
@@ -42,6 +42,7 @@ export interface HoEntry {
 }
 
 export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
+export const HO_SQL3_MSG = 'My Daily KPI needs the SQL 20261204_03_my_daily_kpi_all_users.sql. Please ask Super Admin to run it.';
 const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
 
 /** A Back Office task's KPI code (made in Settings -> KPI Points & Rules, "Back Office task"). */
@@ -69,10 +70,10 @@ export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[
     staff: (Array.isArray(d.staff) ? d.staff : []).map((s: any) => ({
       staffId: String(s.staff_id || ''), name: String(s.name || s.staff_id || ''), branch: String(s.branch || ''),
     })).filter((s: HoStaff) => s.staffId),
-    // null: the SQL of 20261204_02 is not run yet (then every Admin works as before: all HO staff, 31 days)
-    me: d.me && d.me.staff_id ? {
-      staffId: String(d.me.staff_id), name: String(d.me.name || d.me.staff_id), isHo: d.me.is_ho === true,
-      canAll: d.me.can_all !== false, days: Number(d.me.days) || 31,
+    // null: the SQL of 20261204_03 is not run yet (no in_kpi) -> the page asks for it
+    me: d.me && d.me.staff_id && 'in_kpi' in d.me ? {
+      staffId: String(d.me.staff_id), name: String(d.me.name || d.me.staff_id), inKpi: d.me.in_kpi === true,
+      days: Number(d.me.days) || 7,
     } : null,
   };
 }

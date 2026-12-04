@@ -133,7 +133,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
       <td className="py-2.5 px-3.5 leading-tight">
         <div className="text-slate-900" title={rule.code}>
           {rule.subCategory}
-          {isHoTaskCode(rule.code) && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" title="Recorded in the portal: Back Office KPI">Back Office</span>}
+          {isHoTaskCode(rule.code) && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" title="Recorded in the portal: My Daily KPI">Back Office</span>}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
       </td>
@@ -276,7 +276,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [newDesc, setNewDesc] = useState('');
   const [newPts, setNewPts] = useState('5');
   const [newUnit, setNewUnit] = useState('per task');
-  // (4 Dec 2026) Back Office task: recorded in the portal (sidebar -> Back Office KPI), code MV_HO_<NAME>
+  // (4 Dec 2026) Back Office task: recorded in the portal (sidebar -> My Daily KPI), code MV_HO_<NAME>
   const [newBo, setNewBo] = useState(false);
 
   const [tForm, setTForm] = useState(targets);
@@ -960,7 +960,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 />
                 <span>
                   <span className="font-semibold">Back Office task</span>
-                  <span className="text-slate-500"> · for Head Office (HO Support) staff, who do not use the Merchant Visit app. Admin HQ records it daily in Back Office KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name.</span>
+                  <span className="text-slate-500"> · recorded in the portal, not in the Merchant Visit app: each portal user records their own in My Daily KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name.</span>
                 </span>
               </label>
               <div>
