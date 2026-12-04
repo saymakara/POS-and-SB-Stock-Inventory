@@ -5371,7 +5371,15 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                     />
                   )}
                   {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
-                    <BackOfficeKpiTab role={role} triggerToast={triggerToast} />
+                    <BackOfficeKpiTab
+                      role={role}
+                      triggerToast={triggerToast}
+                      onOpenKpiSettings={() => {
+                        setSettingsSubTab('kpi' as SettingsSubTab);
+                        setActiveTab('settings');
+                      }}
+                      onOpenKpiPerformance={() => setActiveTab('kpi_performance')}
+                    />
                   )}
                   {shownTab === 'mobile_sync_cc' && isSupabaseConfigured && (
                     <CreditCardReviewTab

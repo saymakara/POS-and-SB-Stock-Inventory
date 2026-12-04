@@ -1,12 +1,11 @@
 /**
  * (4 Dec 2026) HO Support tasks. HO Support staff have no task in the Merchant Visit app, so an admin records their work
- * in the portal (sidebar -> Back Office KPI). Each HO task is a KPI rule "MV_HO_<NAME>" (category Other) with
- * its own points; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
+ * in the portal (sidebar -> Back Office KPI). Each HO task is a KPI rule "MV_HO_<NAME>", made in Settings -> KPI Points
+ * & Rules ("Back Office task") with its own points and category; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
  * same way as a phone app task. Database: 20261204_01_mv_4_13_ho_support_staff_zone_leads.sql.
  */
 import { supabase } from '../lib/supabase';
 import { emitPortalSync } from '../utils/portalSync';
-import { saveKpiRuleOnServer } from './kpiService';
 
 export interface HoTask {
   code: string;
@@ -35,6 +34,9 @@ export interface HoEntry {
 
 export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
 const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
+
+/** A Back Office task's KPI code (made in Settings -> KPI Points & Rules, "Back Office task"). */
+export const isHoTaskCode = (code: string): boolean => /^MV_HO_[A-Z0-9_]+$/.test(String(code || ''));
 
 /** The KPI code of an HO task name: "Stock count" -> MV_HO_STOCK_COUNT ('' = not a usable name). */
 export function hoTaskCode(name: string): string {
@@ -87,16 +89,4 @@ export async function deleteHoEntry(batch: string): Promise<number> {
   emitPortalSync(['mv', 'kpi'], { broadcast: true });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return Number((data as any)?.deleted) || 0;
-}
-
-/** Adds or changes an HO task (a KPI rule of category Other). The code never changes once made. */
-export async function saveHoTask(t: { code?: string; name: string; points: number; active: boolean }): Promise<HoTask> {
-  const name = String(t.name || '').trim();
-  const code = t.code || hoTaskCode(name);
-  if (!name || !code || code.length < 8) throw new Error('Give the task a name (letters or digits).');
-  const r = await saveKpiRuleOnServer({
-    code, category: 'Other', subCategory: name.slice(0, 120), description: 'HO Support task (recorded in the portal: Back Office KPI)',
-    points: t.points, unit: 'per task', active: t.active, sortOrder: 300,
-  });
-  return { code: r.code, name: r.subCategory, points: r.points, pointsRegional: r.pointsRegional ?? null, active: r.active };
 }
