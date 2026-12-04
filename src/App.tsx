@@ -107,7 +107,7 @@ import { workflowDrawer, useWorkflowDrawer } from './components/workflowDrawerSt
 import {
   isNetworkFailure, prefetchTabs, BranchesTab, IamUsersTab, MerchantsCrmTab, MerchantHistoryTab, RequisitionsTab,
   MobileSyncTab, LogoPageTab, AuditLogTab, SettingsTab, FieldReviewTab, KhqrReviewTab, CreditCardReviewTab,
-  SimCardTab, MerchantVisitTab, KpiPerformanceTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
+  SimCardTab, MerchantVisitTab, KpiPerformanceTab, BackOfficeKpiTab, StaffAccountsTab, PushConfiguringTab, TraceModal,
   ChangeBatteryModal, ExportDataModal, BatchUploadModal, RequestStockModal, DELTA_SYNC_ENABLED, KEY_DEVICES_FULL_AT,
   DELTA_FULL_RELOAD_AFTER_MS, DELTA_OVERLAP_MS, DELTA_MAX_ROWS, markCacheHydrated, cacheHydrated, DeviceLoad, markStockLoaded,
   STORAGE_KEY_DEVICES, STORAGE_KEY_REQS, STORAGE_KEY_BRANCHES, STORAGE_KEY_USERS, STORAGE_KEY_LOGS,
@@ -5369,6 +5369,9 @@ function getDeviceSearchBlob(d: Device, isAdmin: boolean): string {
                         setActiveTab('settings');
                       }}
                     />
+                  )}
+                  {shownTab === 'back_office_kpi' && isSupabaseConfigured && (
+                    <BackOfficeKpiTab role={role} triggerToast={triggerToast} />
                   )}
                   {shownTab === 'mobile_sync_cc' && isSupabaseConfigured && (
                     <CreditCardReviewTab

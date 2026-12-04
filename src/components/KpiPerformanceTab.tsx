@@ -46,7 +46,6 @@ import {
   CAPSULE_COUNT_INACTIVE_CLS,
 } from './PillMotion';
 import { AfterPaint } from './AfterPaint';
-import { HoSupportTasksCard } from './HoSupportTasksCard';
 import { MeasuredChart } from './MeasuredChart';
 import { onPortalSync, createRefreshScheduler } from '../utils/portalSync';
 
@@ -8392,9 +8391,6 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
       {/* ───────────── Navigation & Filter Bar ───────────── */}
       {navSection}
-
-      {/* (4 Dec 2026) HO Support tasks: recorded here (no Merchant Visit app task), counted in KPI like any task */}
-      {isAdmin && showSection('all') && <HoSupportTasksCard triggerToast={triggerToast} />}
 
       {/* ───────────── Executive Graphs & Charts (Push Configuring Hub Backdrop Style) ───────────── */}
       <div className={showSection('all') ? 'contents' : 'hidden'}>

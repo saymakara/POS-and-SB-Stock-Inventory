@@ -52,6 +52,7 @@ import {
   CardSim,
   ClipboardList,
   Trophy,
+  Briefcase,
 } from 'lucide-react';
 import { formatBranchName, fmtNum } from '../utils/format';
 import { prefetchKpi } from '../services/kpiService';
@@ -142,6 +143,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           id: 'kpi_performance',
           label: 'KPI Performance',
           icon: Trophy,
+        },
+        {
+          id: 'back_office_kpi',
+          label: 'Back Office KPI',
+          icon: Briefcase,
         },
         {
           id: 'mobile_sync',

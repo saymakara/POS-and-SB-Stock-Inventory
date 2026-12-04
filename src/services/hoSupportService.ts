@@ -1,6 +1,6 @@
 /**
  * (4 Dec 2026) HO Support tasks. HO Support staff have no task in the Merchant Visit app, so an admin records their work
- * in the portal (KPI Performance -> HO Support tasks). Each HO task is a KPI rule "MV_HO_<NAME>" (category Other) with
+ * in the portal (sidebar -> Back Office KPI). Each HO task is a KPI rule "MV_HO_<NAME>" (category Other) with
  * its own points; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
  * same way as a phone app task. Database: 20261204_01_mv_4_13_ho_support_staff_zone_leads.sql.
  */
@@ -95,7 +95,7 @@ export async function saveHoTask(t: { code?: string; name: string; points: numbe
   const code = t.code || hoTaskCode(name);
   if (!name || !code || code.length < 8) throw new Error('Give the task a name (letters or digits).');
   const r = await saveKpiRuleOnServer({
-    code, category: 'Other', subCategory: name.slice(0, 120), description: 'HO Support task (recorded in the portal: KPI Performance -> HO Support tasks)',
+    code, category: 'Other', subCategory: name.slice(0, 120), description: 'HO Support task (recorded in the portal: Back Office KPI)',
     points: t.points, unit: 'per task', active: t.active, sortOrder: 300,
   });
   return { code: r.code, name: r.subCategory, points: r.points, pointsRegional: r.pointsRegional ?? null, active: r.active };
