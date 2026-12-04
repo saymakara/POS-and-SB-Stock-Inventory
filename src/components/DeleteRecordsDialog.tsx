@@ -12,6 +12,7 @@ interface Props {
   what: string;                       // e.g. "KHQR entries"
   sample: string[];                   // Record IDs shown (the first few)
   note?: string;                      // an extra line, e.g. approved records that will be skipped
+  noPost?: boolean;                   // (5 Dec 2026) records with no Telegram post or Sheet row (KHQR failed attempts / wrong scans)
   busy: boolean;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
@@ -21,7 +22,7 @@ export const DeleteRecordsDialog: React.FC<Props> = (props) => (props.open ? <De
 
 /** (5 Nov 2026) Mounted fresh at every opening, so the box starts empty at once. Before, it was emptied a moment after
  *  the dialog appeared, which could wipe the first letters of a quick "DELETE". */
-const DeleteDialogBody: React.FC<Props> = ({ count, what, sample, note, busy, onCancel, onConfirm }) => {
+const DeleteDialogBody: React.FC<Props> = ({ count, what, sample, note, noPost, busy, onCancel, onConfirm }) => {
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +55,9 @@ const DeleteDialogBody: React.FC<Props> = ({ count, what, sample, note, busy, on
           )}
           <ul className="space-y-1 text-[13px] text-slate-600">
             <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden />Their KPI points are removed from the KPI figures.</li>
-            <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden />The Merchant Visit app will not send them again. The Google Sheet keeps its own copy.</li>
+            <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden />{noPost
+              ? 'The Merchant Visit app will not send them again.'
+              : 'The Merchant Visit app will not send them again, and within 5 minutes it also deletes their Telegram group post and their Google Sheet row (the Audit Trail lists anything to delete by hand).'}</li>
             {note && <li className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden />{note}</li>}
           </ul>
           <label className="block">

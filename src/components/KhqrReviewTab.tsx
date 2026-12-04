@@ -735,7 +735,7 @@ const QrAttemptLog: React.FC<{ from: string | null; to: string | null; activity:
   return (<>
     {isSuper && pick.sel.size > 0 && <SelectionBar count={pick.sel.size} onClear={pick.clear} onDelete={() => setDelOpen(true)} />}
     <DeleteRecordsDialog open={delOpen} count={pick.sel.size} what={what} sample={Array.from(pick.sel.values())}
-      note="The KHQR entries themselves are not deleted, only these log records."
+      note="The KHQR entries themselves are not deleted, only these log records." noPost
       busy={delBusy} onCancel={() => setDelOpen(false)}
       onConfirm={async (reason) => {
         setDelBusy(true);
