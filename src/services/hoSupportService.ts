@@ -1,12 +1,11 @@
 /**
  * (4 Dec 2026) HO Support tasks. HO Support staff have no task in the Merchant Visit app, so an admin records their work
- * in the portal (sidebar -> Back Office KPI). Each HO task is a KPI rule "MV_HO_<NAME>" (category Other) with
- * its own points; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
+ * in the portal (sidebar -> Back Office KPI). Each HO task is a KPI rule "MV_HO_<NAME>", made in Settings -> KPI Points
+ * & Rules ("Back Office task") with its own points and category; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
  * same way as a phone app task. Database: 20261204_01_mv_4_13_ho_support_staff_zone_leads.sql.
  */
 import { supabase } from '../lib/supabase';
 import { emitPortalSync } from '../utils/portalSync';
-import { saveKpiRuleOnServer } from './kpiService';
 
 export interface HoTask {
   code: string;
@@ -19,6 +18,15 @@ export interface HoStaff {
   staffId: string;
   name: string;
   branch: string;
+}
+/** The signed-in user (SQL 20261204_02). can_all: Super Admin / Admin HQ who is not HO Support -> every HO staff member;
+ *  else an HO Support staff member recording their own KPI. days: how far back an entry can be dated. */
+export interface HoMe {
+  staffId: string;
+  name: string;
+  isHo: boolean;
+  canAll: boolean;
+  days: number;
 }
 export interface HoEntry {
   batch: string;
@@ -36,6 +44,9 @@ export interface HoEntry {
 export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
 const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
 
+/** A Back Office task's KPI code (made in Settings -> KPI Points & Rules, "Back Office task"). */
+export const isHoTaskCode = (code: string): boolean => /^MV_HO_[A-Z0-9_]+$/.test(String(code || ''));
+
 /** The KPI code of an HO task name: "Stock count" -> MV_HO_STOCK_COUNT ('' = not a usable name). */
 export function hoTaskCode(name: string): string {
   const core = String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -43,7 +54,7 @@ export function hoTaskCode(name: string): string {
   return ('MV_HO_' + core).slice(0, 40).replace(/_+$/, '');
 }
 
-export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[] }> {
+export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[]; me: HoMe | null }> {
   const { data, error } = await supabase.rpc('ho_support_setup');
   if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,6 +69,11 @@ export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[
     staff: (Array.isArray(d.staff) ? d.staff : []).map((s: any) => ({
       staffId: String(s.staff_id || ''), name: String(s.name || s.staff_id || ''), branch: String(s.branch || ''),
     })).filter((s: HoStaff) => s.staffId),
+    // null: the SQL of 20261204_02 is not run yet (then every Admin works as before: all HO staff, 31 days)
+    me: d.me && d.me.staff_id ? {
+      staffId: String(d.me.staff_id), name: String(d.me.name || d.me.staff_id), isHo: d.me.is_ho === true,
+      canAll: d.me.can_all !== false, days: Number(d.me.days) || 31,
+    } : null,
   };
 }
 
@@ -87,16 +103,4 @@ export async function deleteHoEntry(batch: string): Promise<number> {
   emitPortalSync(['mv', 'kpi'], { broadcast: true });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return Number((data as any)?.deleted) || 0;
-}
-
-/** Adds or changes an HO task (a KPI rule of category Other). The code never changes once made. */
-export async function saveHoTask(t: { code?: string; name: string; points: number; active: boolean }): Promise<HoTask> {
-  const name = String(t.name || '').trim();
-  const code = t.code || hoTaskCode(name);
-  if (!name || !code || code.length < 8) throw new Error('Give the task a name (letters or digits).');
-  const r = await saveKpiRuleOnServer({
-    code, category: 'Other', subCategory: name.slice(0, 120), description: 'HO Support task (recorded in the portal: Back Office KPI)',
-    points: t.points, unit: 'per task', active: t.active, sortOrder: 300,
-  });
-  return { code: r.code, name: r.subCategory, points: r.points, pointsRegional: r.pointsRegional ?? null, active: r.active };
 }

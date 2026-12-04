@@ -44,6 +44,7 @@ import {
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
 import { KpiRegionalGradesCard } from './KpiRegionalGradesCard';
+import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
 
 export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
   'POS Terminal': { hex: '#184e77', badge: 'bg-[#184e77]/10 text-[#184e77] border-[#184e77]/20 font-semibold', bar: 'bg-[#184e77]', dot: 'bg-[#184e77]', Icon: Cpu },
@@ -132,6 +133,7 @@ const KpiRuleRow = memo(function KpiRuleRow({
       <td className="py-2.5 px-3.5 leading-tight">
         <div className="text-slate-900" title={rule.code}>
           {rule.subCategory}
+          {isHoTaskCode(rule.code) && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" title="Recorded in the portal: Back Office KPI">Back Office</span>}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
       </td>
@@ -274,6 +276,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const [newDesc, setNewDesc] = useState('');
   const [newPts, setNewPts] = useState('5');
   const [newUnit, setNewUnit] = useState('per task');
+  // (4 Dec 2026) Back Office task: recorded in the portal (sidebar -> Back Office KPI), code MV_HO_<NAME>
+  const [newBo, setNewBo] = useState(false);
 
   const [tForm, setTForm] = useState(targets);
   const shownDaily = isReg && typeof tForm.regional?.staffDailyTarget === 'number' ? tForm.regional.staffDailyTarget : tForm.staffDailyTarget;
@@ -411,6 +415,10 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       toast('Enter both a Task Code and Sub-Category name.');
       return;
     }
+    if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub))) {
+      toast('Back Office task: give it a name with letters or digits.');
+      return;
+    }
     setSavingCode('NEW');
     try {
       const saved = await saveKpiRuleOnServer({
@@ -428,6 +436,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       setNewCode('');
       setNewSub('');
       setNewDesc('');
+      setNewBo(false);
       toast(`Added KPI task "${saved.subCategory}" (${saved.points} pts)`);
     } catch (err) {
       toast(`Could not add KPI task: ${err instanceof Error ? err.message : String(err)}`);
@@ -938,13 +947,30 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
         {isAdmin && showAdd && (
           <div className="p-4 border-b border-slate-200 bg-slate-50/70">
             <form onSubmit={handleAddRule} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+              <label className="sm:col-span-2 lg:col-span-6 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
+                <input
+                  type="checkbox"
+                  checked={newBo}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setNewBo(on);
+                    setNewCode(on ? hoTaskCode(newSub) : newCat === 'Merchant Visit' && newSub.trim() ? mvCodeOf(newSub) : '');
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-semibold">Back Office task</span>
+                  <span className="text-slate-500"> · for Head Office (HO Support) staff, who do not use the Merchant Visit app. Admin HQ records it daily in Back Office KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name.</span>
+                </span>
+              </label>
               <div>
                 <label className="block text-[11px] text-slate-600 mb-1">Task Code</label>
                 <input
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value)}
+                  readOnly={newBo}
                   placeholder="e.g. POS_TRAINING"
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono uppercase"
+                  className={`w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 font-mono uppercase ${newBo ? 'bg-slate-100 text-slate-500' : 'bg-white'}`}
                 />
               </div>
               <div>
@@ -954,7 +980,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   onChange={(e) => {
                     const c = e.target.value as KpiCategory;
                     setNewCat(c);
-                    if (c === 'Merchant Visit' && newSub.trim()) setNewCode(mvCodeOf(newSub));
+                    if (c === 'Merchant Visit' && newSub.trim() && !newBo) setNewCode(mvCodeOf(newSub));
                   }}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                 >
@@ -972,7 +998,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   value={newSub}
                   onChange={(e) => {
                     setNewSub(e.target.value);
-                    if (newCat === 'Merchant Visit') setNewCode(mvCodeOf(e.target.value));
+                    if (newBo) setNewCode(hoTaskCode(e.target.value));
+                    else if (newCat === 'Merchant Visit') setNewCode(mvCodeOf(e.target.value));
                   }}
                   placeholder={newCat === 'Merchant Visit' ? 'The activity name, exactly as in the app (e.g. Account Opening)' : 'e.g. Merchant Staff Training'}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
