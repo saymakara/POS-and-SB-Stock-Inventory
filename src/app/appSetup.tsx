@@ -53,6 +53,7 @@ export function prefetchTabs(): void {
 }
 // Most-visited operational tabs first so background chunk warm-up hits them within ~150ms of Dashboard paint
 export const KpiPerformanceTab = lazyTab(() => import('../components/KpiPerformanceTab').then((m) => ({ default: m.KpiPerformanceTab })), ['kpi_performance']);
+export const BackOfficeKpiTab = lazyTab(() => import('../components/BackOfficeKpiTab').then((m) => ({ default: m.BackOfficeKpiTab })), ['back_office_kpi']);
 export const FieldReviewTab = lazyTab(() => import('../components/FieldReviewTab').then((m) => ({ default: m.FieldReviewTab })), ['mobile_sync', 'mobile_sync_sb']);
 export const KhqrReviewTab = lazyTab(() => import('../components/KhqrReviewTab').then((m) => ({ default: m.KhqrReviewTab })), ['mobile_sync_khqr']);
 export const CreditCardReviewTab = lazyTab(() => import('../components/CreditCardReviewTab').then((m) => ({ default: m.CreditCardReviewTab })), ['mobile_sync_cc']);
@@ -121,6 +122,7 @@ export const VALID_TABS = new Set([
   'mobile_sync_cc',
   'mobile_sync_visit',
   'kpi_performance',
+  'back_office_kpi',
   'inventory',
   'inventory_pos',
   'inventory_sb',
@@ -138,6 +140,7 @@ export const VALID_TABS = new Set([
 export const HIDE_STAGE_HEADER_TABS = new Set([
   'dashboard',
   'kpi_performance',
+  'back_office_kpi',
   'mobile_sync',       // (5 Nov 2026) POS / Sound Box review: own header with the phone app figures, like KHQR
   'mobile_sync_sb',
   'sim_cards',
