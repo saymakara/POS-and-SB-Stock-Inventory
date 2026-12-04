@@ -152,9 +152,9 @@ export const MerchantVisitTab: React.FC<Props> = ({ role, branches, triggerToast
     const extra = Array.from(new Set(list.flatMap((v) => Object.keys(v.answers)).filter((k) => !SHOWN.has(k.toLowerCase())))).sort();
     downloadCsv(`Merchant_Visits_${PERIOD_LABEL[period].replace(/\s+/g, '_')}`,
       ['Record ID', 'Date Sent', 'Activity', 'Merchant Name', 'MID / Account', 'Staff ID', 'Staff Name', 'Branch', 'Branch Code', 'Location', 'Khan',
-        'Latitude', 'Longitude', 'Remarks', 'Photos (Telegram)', 'Edited'].concat(extra),
+        'Latitude', 'Longitude', 'Remarks', 'Telegram', 'Telegram Post', 'Edited'].concat(extra),
       list.map((v) => [v.recordId, csvTime(v.submittedAt), v.activity, v.merchantName, v.mid, v.staffId, v.staffName, v.branchText, v.branchId, v.location, v.khan,
-        v.latitude, v.longitude, v.remarks, v.photoLink, csvTime(v.editedAt)].concat(extra.map((k) => v.answers[k] || ''))));
+        v.latitude, v.longitude, v.remarks, v.photoLink ? 'Sent' : 'Not confirmed', v.photoLink, csvTime(v.editedAt)].concat(extra.map((k) => v.answers[k] || ''))));
     return list.length;
   }, [filters, period]);
 
@@ -514,13 +514,26 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
                     </a>
                   ) : '—'}
                 />
+                {/* (5 Dec 2026) the Telegram status, as KHQR Installation: posted to the group (with the post) or not confirmed yet */}
                 <Detail
-                  k="Photos"
+                  k="Telegram"
                   v={safeHref(v.photoLink) ? (
-                    <a href={safeHref(v.photoLink)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#2d6a4f] hover:text-[#1b4332] hover:underline">
-                      <Send className="w-3 h-3" /> View on Telegram
+                    <a href={safeHref(v.photoLink)} target="_blank" rel="noopener noreferrer" data-tg-status="sent"
+                      title="Open the post in the Telegram group"
+                      className="inline-flex items-center gap-1 text-emerald-700 font-medium hover:text-emerald-800 hover:underline">
+                      <Send className="w-3 h-3" /> Sent to Telegram
                     </a>
-                  ) : '—'}
+                  ) : Date.now() - new Date(v.submittedAt).getTime() < TG_WAIT_MS ? (
+                    <span className="inline-flex items-center gap-1 text-amber-700" data-tg-status="waiting"
+                      title="The app has not confirmed the Telegram post yet (it confirms in batches, usually within a few minutes)">
+                      Waiting for confirmation
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-slate-500" data-tg-status="none"
+                      title="No Telegram post is recorded for this visit. If the group was busy, the staff member was asked to post it by hand.">
+                      Not confirmed
+                    </span>
+                  )}
                 />
               </div>
             </div>
@@ -530,6 +543,9 @@ const VisitRow = memo(function VisitRow({ v, no, open, onToggle, checked, onChec
     </div>
   );
 });
+
+/** A visit without its Telegram link after this long shows "Not confirmed" instead of "Waiting for confirmation". */
+const TG_WAIT_MS = 30 * 60 * 1000;
 
 const Detail: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
   <div className="flex gap-2">

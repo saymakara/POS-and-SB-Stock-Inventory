@@ -81,6 +81,13 @@ async function api(route) {
   t = await main();
   ok(/Phone Number/.test(t) && /012300000/.test(t) && /Business Type/.test(t) && /QR sticker faded, replaced/.test(t), 'details show every answer of the visit and the remark');
   ok(await p.locator('a[href="https://t.me/c/123/45"]').count() === 1 && await p.locator('a[href^="https://www.google.com/maps"]').count() === 0, 'photo link to Telegram; no map link when there is no GPS');
+  ok(await p.locator('[data-tg-status="sent"]').count() === 1 && /Telegram\s*Sent to Telegram/.test(t), 'Telegram status "Sent to Telegram" (as KHQR Installation)');
+  const visitRows = p.locator('[aria-label="Merchant visits"] [role="button"][aria-expanded]');
+  await visitRows.nth(1).click(); await sleep(700);
+  ok(await p.locator('[data-tg-status="waiting"]').count() === 1, 'no link yet, sent 10 minutes ago: "Waiting for confirmation"');
+  await visitRows.nth(5).click(); await sleep(700);
+  ok(await p.locator('[data-tg-status="none"]').count() === 1 && await p.locator('[data-tg-status="waiting"]').count() === 0, 'no link 50 minutes later: "Not confirmed"');
+  await visitRows.nth(5).click(); await sleep(400);
   // filters
   await p.selectOption('select[aria-label="Activity"]', 'Account Opening'); await sleep(1200);
   ok(calls.some((c) => /activity=eq\.Account(%20|\+| )Opening/.test(c)) && /Showing 1–30 of 30/.test(await main()), 'activity filter (30 Account Opening)');
