@@ -9,8 +9,8 @@
  * this list is the KPI staff list. Staff accounts are portal sign-in only.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, UserCheck } from 'lucide-react';
-import { fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
+import { CheckCircle2, Loader2, MapPin, Pencil, RefreshCw, Search, Smartphone, Trash2, UserCheck } from 'lucide-react';
+import { deleteMvStaff, fetchMvStaff, requestMvStaffSync, useMvStaff, type MvStaff } from '../services/mvStaffService';
 import {
   KPI_GRADE_IDS, fetchFastKpiSettings, getCachedKpiSettings, kpiOwnGradeId, setKpiStaffGradesOnServer,
   type KpiGradeId, type KpiRegionalGrades,
@@ -79,6 +79,26 @@ export const MvStaffSection: React.FC<{
   const [waiting, setWaiting] = useState<string | null>(null);         // requested_at we wait for
   const [err, setErr] = useState('');
   const pollRef = useRef<number | null>(null);
+  // (4 Dec 2026) delete staff from this list (Admin) - KPI history kept; staff still in the app's Staff tab come back
+  const [deleting, setDeleting] = useState<Set<string>>(new Set());
+  const removeStaff = useCallback(async (list: MvStaff[]) => {
+    if (!list.length) return;
+    const live = list.filter((s) => s.inSheet).length;
+    const who = list.length === 1 ? `${list[0].name || list[0].staffId} (${list[0].staffId})` : `${list.length} staff`;
+    const msg = `Delete ${who} from Merchant Visit Staff?\n\nTheir KPI history is kept (their tasks stay under their Staff ID).`
+      + (live ? `\n\n${live === 1 && list.length === 1 ? 'This staff member is' : `${live} of them are`} still in the Merchant Visit app's Staff tab and will come back with the next sync. Remove them in the app first (or set Active = No).` : '');
+    if (!window.confirm(msg)) return;
+    const ids = list.map((s) => s.staffId);
+    setDeleting((prev) => new Set([...prev, ...ids]));
+    try {
+      const r = await deleteMvStaff(ids);
+      triggerToast(`${r.deleted} staff deleted from Merchant Visit Staff.` + (r.stillInApp ? ` ${r.stillInApp} still in the app's Staff tab: they come back with the next sync.` : ''));
+    } catch (e) {
+      triggerToast(`Not deleted: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDeleting((prev) => { const n = new Set(prev); ids.forEach((x) => n.delete(x)); return n; });
+    }
+  }, [triggerToast]);
 
   const branchName = useMemo(() => {
     const m = new Map<string, string>();
@@ -319,6 +339,14 @@ export const MvStaffSection: React.FC<{
             Show removed ({counts.removed})
           </label>
         )}
+        {isAdmin && showRemoved && counts.removed > 0 && (
+          <button type="button" data-mv-delete-removed disabled={deleting.size > 0}
+            onClick={() => void removeStaff(all.filter((s) => !s.inSheet))}
+            title="Delete every staff member no longer in the Merchant Visit app (their KPI history is kept)"
+            className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 cursor-pointer disabled:opacity-50">
+            <Trash2 className="w-3.5 h-3.5" aria-hidden />Delete all removed ({counts.removed})
+          </button>
+        )}
       </div>
 
       {/* (3 Dec 2026) KPI Grade of Regional staff: filter, and (Super Admin) give the staff shown a grade */}
@@ -491,11 +519,20 @@ export const MvStaffSection: React.FC<{
                     : <span className="text-slate-400">No</span>}
                 </td>
                 <td className="px-3 py-2 text-[11.5px]">
-                  {!s.inSheet
-                    ? <span className="text-slate-500">Removed from the Staff tab</span>
-                    : s.active
-                      ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden />Active</span>
-                      : <span className="text-amber-700">Inactive</span>}
+                  <span className="inline-flex items-center gap-1.5">
+                    {!s.inSheet
+                      ? <span className="text-slate-500">Removed from the Staff tab</span>
+                      : s.active
+                        ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden />Active</span>
+                        : <span className="text-amber-700">Inactive</span>}
+                    {isAdmin && (
+                      <button type="button" onClick={() => void removeStaff([s])} disabled={deleting.has(s.staffId)} data-mv-staff-delete={s.staffId}
+                        title={`Delete ${s.name || s.staffId} from this list (KPI history kept)`} aria-label={`Delete ${s.name || s.staffId}`}
+                        className="p-1 rounded-md text-slate-300 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:cursor-wait">
+                        {deleting.has(s.staffId) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </span>
                 </td>
               </tr>
             ))}

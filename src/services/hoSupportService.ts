@@ -1,0 +1,102 @@
+/**
+ * (4 Dec 2026) HO Support tasks. HO Support staff have no task in the Merchant Visit app, so an admin records their work
+ * in the portal (KPI Performance -> HO Support tasks). Each HO task is a KPI rule "MV_HO_<NAME>" (category Other) with
+ * its own points; an entry is saved as Merchant Visit task(s) of that staff member, so every KPI figure counts it the
+ * same way as a phone app task. Database: 20261204_01_mv_4_13_ho_support_staff_zone_leads.sql.
+ */
+import { supabase } from '../lib/supabase';
+import { emitPortalSync } from '../utils/portalSync';
+import { saveKpiRuleOnServer } from './kpiService';
+
+export interface HoTask {
+  code: string;
+  name: string;
+  points: number;
+  pointsRegional: number | null;
+  active: boolean;
+}
+export interface HoStaff {
+  staffId: string;
+  name: string;
+  branch: string;
+}
+export interface HoEntry {
+  batch: string;
+  staffId: string;
+  staffName: string;
+  code: string;
+  task: string;
+  qty: number;
+  day: string;
+  note: string;
+  recordedBy: string;
+  at: string;
+}
+
+export const HO_SQL_MSG = 'Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.';
+const missing = (m: string) => /ho_support_setup|ho_entry_|does not exist|schema cache/i.test(m);
+
+/** The KPI code of an HO task name: "Stock count" -> MV_HO_STOCK_COUNT ('' = not a usable name). */
+export function hoTaskCode(name: string): string {
+  const core = String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!core) return '';
+  return ('MV_HO_' + core).slice(0, 40).replace(/_+$/, '');
+}
+
+export async function fetchHoSetup(): Promise<{ tasks: HoTask[]; staff: HoStaff[] }> {
+  const { data, error } = await supabase.rpc('ho_support_setup');
+  if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = data || {};
+  return {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tasks: (Array.isArray(d.tasks) ? d.tasks : []).map((t: any) => ({
+      code: String(t.code || ''), name: String(t.name || ''), points: Number(t.points) || 0,
+      pointsRegional: t.points_regional == null ? null : Number(t.points_regional), active: t.active !== false,
+    })),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    staff: (Array.isArray(d.staff) ? d.staff : []).map((s: any) => ({
+      staffId: String(s.staff_id || ''), name: String(s.name || s.staff_id || ''), branch: String(s.branch || ''),
+    })).filter((s: HoStaff) => s.staffId),
+  };
+}
+
+export async function fetchHoEntries(days = 31): Promise<HoEntry[]> {
+  const { data, error } = await supabase.rpc('ho_entry_list', { p: { days } });
+  if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const list: any[] = Array.isArray((data as any)?.entries) ? (data as any).entries : [];
+  return list.map((e) => ({
+    batch: String(e.batch || ''), staffId: String(e.staff_id || ''), staffName: String(e.staff_name || ''), code: String(e.code || ''),
+    task: String(e.task || ''), qty: Number(e.qty) || 0, day: String(e.day || ''), note: String(e.note || ''),
+    recordedBy: String(e.recorded_by || ''), at: String(e.at || ''),
+  })).filter((e) => e.batch);
+}
+
+export async function addHoEntry(e: { staffId: string; code: string; date: string; qty: number; note: string }): Promise<{ batch: string; added: number }> {
+  const { data, error } = await supabase.rpc('ho_entry_add', { p: { staff_id: e.staffId, code: e.code, date: e.date, qty: e.qty, note: e.note } });
+  if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
+  emitPortalSync(['mv', 'kpi'], { broadcast: true });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return { batch: String((data as any)?.batch || ''), added: Number((data as any)?.added) || 0 };
+}
+
+export async function deleteHoEntry(batch: string): Promise<number> {
+  const { data, error } = await supabase.rpc('ho_entry_delete', { p: { batch } });
+  if (error) throw new Error(missing(error.message) ? HO_SQL_MSG : error.message);
+  emitPortalSync(['mv', 'kpi'], { broadcast: true });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return Number((data as any)?.deleted) || 0;
+}
+
+/** Adds or changes an HO task (a KPI rule of category Other). The code never changes once made. */
+export async function saveHoTask(t: { code?: string; name: string; points: number; active: boolean }): Promise<HoTask> {
+  const name = String(t.name || '').trim();
+  const code = t.code || hoTaskCode(name);
+  if (!name || !code || code.length < 8) throw new Error('Give the task a name (letters or digits).');
+  const r = await saveKpiRuleOnServer({
+    code, category: 'Other', subCategory: name.slice(0, 120), description: 'HO Support task (recorded in the portal: KPI Performance -> HO Support tasks)',
+    points: t.points, unit: 'per task', active: t.active, sortOrder: 300,
+  });
+  return { code: r.code, name: r.subCategory, points: r.points, pointsRegional: r.pointsRegional ?? null, active: r.active };
+}

@@ -149,6 +149,28 @@ export async function requestMvStaffSync(): Promise<MvStaffSyncState> {
 }
 
 /**
+ * (4 Dec 2026) Deletes staff from the Merchant Visit staff list (Admin). Their KPI history is kept (tasks stay under
+ * their Staff ID). A staff member still in the app's Staff tab comes back with the next sync.
+ */
+export async function deleteMvStaff(staffIds: string[]): Promise<{ deleted: number; stillInApp: number }> {
+  const ids = [...new Set(staffIds.map((x) => String(x || '').trim()).filter(Boolean))];
+  if (!ids.length) return { deleted: 0, stillInApp: 0 };
+  const { data, error } = await supabase.rpc('mv_staff_delete', { p: { staff_ids: ids } });
+  if (error) {
+    if (/mv_staff_delete|does not exist|schema cache/i.test(error.message)) {
+      throw new Error('Run the SQL of 4 Dec 2026 (20261204_01_mv_4_13_ho_support_staff_zone_leads.sql) first.');
+    }
+    throw new Error(error.message);
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = data || {};
+  const gone = new Set<string>(Array.isArray(d.ids) ? d.ids.map(String) : ids);
+  if (cache) store({ ...cache, staff: cache.staff.filter((s) => !gone.has(s.staffId)) });
+  emitPortalSync(['staff', 'kpi'], { broadcast: true });
+  return { deleted: Number(d.deleted) || 0, stillInApp: Number(d.still_in_app) || 0 };
+}
+
+/**
  * (3 Dec 2026) Saves a staff member's Telegram handle ('' removes it). Admin / Super Admin.
  * The list in memory is updated at once and every open screen is told.
  */
