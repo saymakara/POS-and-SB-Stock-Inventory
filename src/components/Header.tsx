@@ -146,7 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         },
         {
           id: 'back_office_kpi',
-          label: 'Back Office KPI',
+          label: 'My Daily KPI',
           icon: Briefcase,
         },
         {
