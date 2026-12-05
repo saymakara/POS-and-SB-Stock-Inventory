@@ -1792,11 +1792,11 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       const dayOfWeek = WEEKDAY.format(dateObj);
       const isSunday = dateObj.getDay() === 0;
       const isSaturday = dateObj.getDay() === 6;
-      // Saturdays and Sundays are excluded from KPI
+      // Saturdays and Sundays are not target work days (tasks done on them still count, 5 Dec 2026)
       const isWeekend = isSunday || (data?.targets?.workingDaysMode === 'mon_sat' ? false : isSaturday);
       const holidayName = getCambodiaHoliday(isoDay);
       const isHoliday = Boolean(holidayName);
-      // Day counts towards KPI only if it's not a weekend and not a Cambodian holiday (when excludeHolidays is true, default true)
+      // Day counts as a target work day only if it's not a weekend and not a Cambodian holiday (when excludeHolidays is true, default true)
       const excludeHolidays = data?.targets?.excludeHolidays !== false;
       const isWorkDay = !isWeekend && (!excludeHolidays || !isHoliday);
       const isToday = isoDay === todayIso;
@@ -3197,7 +3197,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     const staffMonthlyTarget = Math.round(staffDailyTarget * workDays);
 
     return matrixTaskBranches.map((b) => {
-      let monthTotal = 0; // KPI eligible tasks (only on official work days)
+      let monthTotal = 0; // (5 Dec 2026) KPI total: every day counts, weekends and holidays included
       let allDaysTotal = 0; // raw sum of all calendar days
       let weekendHolidayTasks = 0;
 
@@ -3205,11 +3205,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const item = dailyBranchMap.get(`${b.branchId}__${d.isoDay}`);
         const count = isTaskMode ? round2(item?.totalTasks ?? 0) : round2(item?.totalPts ?? 0);
         allDaysTotal += count;
-        if (d.isWorkDay) {
-          monthTotal += count;
-        } else {
-          weekendHolidayTasks += count;
-        }
+        monthTotal += count; // (5 Dec 2026) weekend / holiday work counts too (targets still use work days)
+        if (!d.isWorkDay) weekendHolidayTasks += count;
         return {
           dayNum: d.dayNum,
           isoDay: d.isoDay,
@@ -3401,11 +3398,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const item = dailyStaffMap.get(`${s.staffId}__${d.isoDay}`);
         const count = isTaskMode ? round2(item?.totalTasks ?? 0) : round2(item?.totalPts ?? 0);
         allDaysTotal += count;
-        if (d.isWorkDay) {
-          monthTotal += count;
-        } else {
-          weekendHolidayTasks += count;
-        }
+        monthTotal += count; // (5 Dec 2026) weekend / holiday work counts too (targets still use work days)
+        if (!d.isWorkDay) weekendHolidayTasks += count;
         return {
           dayNum: d.dayNum,
           isoDay: d.isoDay,
@@ -6990,7 +6984,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 {(tableMode === 'branch' && branchSubView === 'monthly') || (tableMode === 'staff' && staffSubView === 'monthly') ? (
                   <div
                     className="flex flex-wrap items-center gap-2 text-slate-600"
-                    title="Weekends (Sat/Sun) and Cambodian public holidays are excluded from KPI work days"
+                    title="Weekends (Sat/Sun) and Cambodian public holidays are not counted as target work days; tasks done on them still count toward KPI"
                   >
                     <div className="inline-flex items-center gap-0.5 bg-slate-100 rounded-lg p-0.5 border border-slate-200/90 shadow-2xs">
                       <button
@@ -7050,7 +7044,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                 ) : (
                 <span
                   className="text-slate-600"
-                  title="Weekends (Sat/Sun) and Cambodian public holidays are excluded from KPI work days"
+                  title="Weekends (Sat/Sun) and Cambodian public holidays are not counted as target work days; tasks done on them still count toward KPI"
                 >
                   {tableMode === 'branch' ? (
                     <>
@@ -7536,9 +7530,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 const isHol = d.isHoliday;
                                 const isWk = d.isWeekend;
                                 const titleText = isHol
-                                  ? `🇰🇭 ${d.holidayName} · ${d.isoDay} (${d.dayOfWeek})\nOfficial Cambodian Public Holiday (Excluded from KPI count)`
+                                  ? `🇰🇭 ${d.holidayName} · ${d.isoDay} (${d.dayOfWeek})\nOfficial Cambodian Public Holiday (Not a work day · tasks still count toward KPI)`
                                   : isWk
-                                  ? `Weekend · ${d.isoDay} (${d.dayOfWeek})\nExcluded from KPI count`
+                                  ? `Weekend · ${d.isoDay} (${d.dayOfWeek})\nNot a work day · tasks still count toward KPI`
                                   : `${d.isoDay} (${d.dayOfWeek}) · Official Work Day\nClick to sort branches by tasks`;
 
                                 return (
@@ -7657,12 +7651,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                       let tooltip = '';
                                       if (isHol) {
                                         tooltip = hasTasks
-                                          ? `🎉 ${cleanBranchName(row.branchName)} · ${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · Excluded from KPI count)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                          ? `🎉 ${cleanBranchName(row.branchName)} · ${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
                                           : `🎉 0 tasks · 🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday)`;
                                       } else if (isWk) {
                                         tooltip = hasTasks
-                                          ? `⚠️ ${cleanBranchName(row.branchName)} · ${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · Excluded from KPI count)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
-                                          : `Weekend (${dayMeta?.dayOfWeek} · Excluded from KPI)`;
+                                          ? `⚠️ ${cleanBranchName(row.branchName)} · ${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                          : `Weekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)`;
                                       } else {
                                         tooltip = d.raw
                                           ? `${cleanBranchName(row.branchName)} · ${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit}\nPOS: ${d.raw.posTasks} · SB: ${d.raw.sbTasks} · KHQR: ${d.raw.khqrTasks} · CC: ${d.raw.ccTasks}${mvBoothNote(d.raw)}\nActive Staff: ${d.raw.activeStaff}`
@@ -7981,9 +7975,9 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       const isHol = d.isHoliday;
                       const isWk = d.isWeekend;
                       const titleText = isHol
-                        ? `🇰🇭 ${d.holidayName} · ${d.isoDay} (${d.dayOfWeek})\nOfficial Cambodian Public Holiday (Excluded from KPI count)`
+                        ? `🇰🇭 ${d.holidayName} · ${d.isoDay} (${d.dayOfWeek})\nOfficial Cambodian Public Holiday (Not a work day · tasks still count toward KPI)`
                         : isWk
-                        ? `Weekend · ${d.isoDay} (${d.dayOfWeek})\nExcluded from KPI count`
+                        ? `Weekend · ${d.isoDay} (${d.dayOfWeek})\nNot a work day · tasks still count toward KPI`
                         : `${d.isoDay} (${d.dayOfWeek}) · Official Work Day\nClick to sort staff by tasks`;
 
                       return (
@@ -8117,12 +8111,12 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                             let tooltip = '';
                             if (isHol) {
                               tooltip = hasTasks
-                                ? `🎉 ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · Excluded from KPI count)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                ? `🎉 ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\n🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
                                 : `🎉 0 tasks · 🇰🇭 ${dayMeta?.holidayName} (Cambodian Public Holiday)`;
                             } else if (isWk) {
                               tooltip = hasTasks
-                                ? `⚠️ ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · Excluded from KPI count)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
-                                : `Weekend (${dayMeta?.dayOfWeek} · Excluded from KPI)`;
+                                ? `⚠️ ${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit} completed\nWeekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)\nPOS: ${d.raw?.posTasks || 0} · SB: ${d.raw?.sbTasks || 0} · KHQR: ${d.raw?.khqrTasks || 0} · CC: ${d.raw?.ccTasks || 0}${mvBoothNote(d.raw)}`
+                                : `Weekend (${dayMeta?.dayOfWeek} · tasks still count toward KPI)`;
                             } else {
                               tooltip = d.raw
                                 ? `${row.staffName} (ID: ${row.staffId}) · Branch ${row.branchId}\n${d.isoDay} (${dayMeta?.dayOfWeek}): ${fmtDay(d.count)} ${dayUnit}\nPOS: ${d.raw.posTasks} · SB: ${d.raw.sbTasks} · KHQR: ${d.raw.khqrTasks} · CC: ${d.raw.ccTasks}${mvBoothNote(d.raw)}`
