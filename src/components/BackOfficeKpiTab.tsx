@@ -12,11 +12,12 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Briefcase, CalendarDays, CheckCircle2, CircleDashed, FileSpreadsheet, ListChecks, Loader2, Minus, Plus, RefreshCw, Save,
+  BarChart3, Briefcase, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, FileSpreadsheet, ListChecks, Loader2, Minus, Plus, RefreshCw, Save,
   Search, Settings, Trash2, Trophy, AlertTriangle, Target,
 } from 'lucide-react';
 import { addHoEntry, deleteHoEntry, fetchHoEntries, fetchHoSetup, HO_SQL3_MSG, HO_REGION_LABEL, hoTaskRegion, type HoEntry, type HoMe, type HoTask } from '../services/hoSupportService';
 import { todayPP, addDaysYmd } from '../utils/time';
+import { getMonthWorkDaysSummary } from '../utils/cambodiaHolidays';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
 import { fetchKpiSummary, kpiPeriodRange, computeKpiPoints, kpiRegionalRuleMap, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
@@ -31,6 +32,11 @@ const ROWS_STEP = 100;
 const fmtDay = (ymd: string) => {
   const d = new Date(`${ymd}T00:00:00`);
   return Number.isNaN(d.getTime()) ? ymd : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+const fmtMonth = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 };
 const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const INPUT = 'w-full mt-1 px-3 py-2 text-[13px] rounded-xl border border-slate-200 bg-white text-slate-900 outline-none focus:border-[#1e5b88] focus:ring-2 focus:ring-[#1e5b88]/10 disabled:opacity-60';
@@ -81,6 +87,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(ROWS_STEP);
   const [delBusy, setDelBusy] = useState<string | null>(null);
+  const [monthlyYear, setMonthlyYear] = useState<string>(() => today.slice(0, 4));
 
   const loadKpi = useCallback(async (force = false) => {
     setKpiBusy(true);
@@ -165,6 +172,50 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const todayPts = dayPts.get(today) || { pts: 0, tasks: 0 };
   const dailyTarget = Number(kpi?.targets?.staffDailyTarget) || 0;
   const monthlyTarget = Number(kpi?.targets?.staffMonthlyTarget) || 0;
+  const availableMonthlyYears = useMemo(() => {
+    const yrs = new Set<string>([today.slice(0, 4)]);
+    (kpi?.monthlyStaff || []).forEach((r) => {
+      if (r.month && /^\d{4}-/.test(r.month)) yrs.add(r.month.slice(0, 4));
+    });
+    (kpi?.monthly || []).forEach((m) => {
+      if (m.period && /^\d{4}-/.test(m.period)) yrs.add(m.period.slice(0, 4));
+    });
+    return Array.from(yrs).sort((a, b) => a.localeCompare(b));
+  }, [today, kpi]);
+
+  const monthlyAchievement = useMemo(() => {
+    const curYm = today.slice(0, 7);
+    const yrNum = Number(monthlyYear) || Number(today.slice(0, 4));
+    const excludeHolidays = kpi?.targets?.excludeHolidays !== false;
+    const byMonth = new Map<string, { pts: number; tasks: number }>();
+    if (myKey) {
+      (kpi?.monthlyStaff || []).forEach((r) => {
+        if (normId(r.staffId) !== myKey || !r.month) return;
+        const c = computeKpiPoints(r, ruleMap, { splitBooth: true });
+        const prev = byMonth.get(r.month) || { pts: 0, tasks: 0 };
+        prev.pts += c.totalPoints;
+        prev.tasks += c.totalTasks;
+        byMonth.set(r.month, prev);
+      });
+    }
+    const rows = Array.from({ length: 12 }, (_, idx) => {
+      const m = idx + 1;
+      const ym = `${yrNum}-${String(m).padStart(2, '0')}`;
+      const summary = getMonthWorkDaysSummary(yrNum, m);
+      const workDays = excludeHolidays ? summary.workDays : summary.workDays + summary.weekdayHolidays;
+      const target = dailyTarget > 0 ? Math.round(dailyTarget * (workDays || kpi?.targets?.workDaysInMonth || 21)) : monthlyTarget;
+      const isCurrent = ym === curYm;
+      const isFuture = ym > curYm;
+      const val = isCurrent ? monthPts : (byMonth.get(ym) || { pts: 0, tasks: 0 });
+      const achievementPct = pct(val.pts, target);
+      return { month: ym, label: fmtMonth(ym), isCurrent, isFuture, tasks: val.tasks, pts: val.pts, target, pct: achievementPct };
+    });
+    const elapsedRows = rows.filter((r) => !r.isFuture);
+    const totalTasks = elapsedRows.reduce((s, r) => s + r.tasks, 0);
+    const totalPts = elapsedRows.reduce((s, r) => s + r.pts, 0);
+    const totalTarget = elapsedRows.reduce((s, r) => s + r.target, 0);
+    return { year: String(yrNum), rows, totalTasks, totalPts, totalTarget, totalPct: pct(totalPts, totalTarget) };
+  }, [today, monthlyYear, kpi, myKey, ruleMap, dailyTarget, monthlyTarget, monthPts]);
 
   const canDelete = (e: HoEntry) => selfMode && e.staffId === me?.staffId && e.day >= addDaysYmd(today, -backDays);
 
@@ -403,9 +454,9 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
           )}
         </section>
 
-        {/* HO staff: my last days */}
-        {(
-          <section className={`${CARD} xl:col-span-5 p-5 sm:p-6 min-w-0`} data-bo-mydays>
+        {/* Right column: My last days + Monthly KPI Achievement */}
+        <div className="xl:col-span-5 flex flex-col gap-5 min-w-0">
+          <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-mydays>
             <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><CalendarDays className="w-4 h-4 text-[#1e5b88]" aria-hidden />My last days</h2>
             <p className="text-[12px] text-slate-500 mt-0.5">Points of each day (all your KPI tasks). Tap a day to record or add tasks for it.</p>
             <ul className="mt-3 divide-y divide-slate-100">
@@ -431,7 +482,110 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
               ))}
             </ul>
           </section>
-        )}
+
+          <section className={`${CARD} p-5 sm:p-6 min-w-0`} data-bo-monthly aria-label="Monthly KPI Achievement">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#1e5b88]" aria-hidden />Monthly KPI Achievement
+              </h2>
+              {availableMonthlyYears.length > 1 ? (
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1 py-0.5 text-[11.5px] font-semibold text-slate-700">
+                  <button
+                    type="button"
+                    aria-label="Previous year"
+                    disabled={availableMonthlyYears.indexOf(monthlyYear) <= 0}
+                    onClick={() => {
+                      const idx = availableMonthlyYears.indexOf(monthlyYear);
+                      if (idx > 0) setMonthlyYear(availableMonthlyYears[idx - 1]);
+                    }}
+                    className="p-0.5 rounded hover:bg-slate-200/70 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-1.5 tabular-nums">Jan – Dec {monthlyAchievement.year}</span>
+                  <button
+                    type="button"
+                    aria-label="Next year"
+                    disabled={availableMonthlyYears.indexOf(monthlyYear) >= availableMonthlyYears.length - 1}
+                    onClick={() => {
+                      const idx = availableMonthlyYears.indexOf(monthlyYear);
+                      if (idx >= 0 && idx < availableMonthlyYears.length - 1) setMonthlyYear(availableMonthlyYears[idx + 1]);
+                    }}
+                    className="p-0.5 rounded hover:bg-slate-200/70 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11.5px] font-medium text-slate-500 tabular-nums">Jan – Dec {monthlyAchievement.year}</span>
+              )}
+            </div>
+            <p className="text-[12px] text-slate-500 mt-0.5">All months ({monthlyAchievement.year}) — points vs. target across all your KPI tasks.</p>
+
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-[12.5px] border-collapse">
+                <thead>
+                  <tr className="text-[10.5px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <th className="py-2 pr-2 font-semibold">Month</th>
+                    <th className="py-2 px-2 text-right font-semibold">Tasks</th>
+                    <th className="py-2 px-2 text-right font-semibold">Points</th>
+                    <th className="py-2 px-2 text-right font-semibold">Target</th>
+                    <th className="py-2 pl-2 text-right font-semibold">Achievement</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {monthlyAchievement.rows.map((r) => (
+                    <tr key={r.month} className={r.isCurrent ? 'bg-[#f3f8fc]/70' : r.isFuture ? 'opacity-50' : ''}>
+                      <td className="py-2 pr-2 whitespace-nowrap font-medium text-slate-900">
+                        <span>{r.label}</span>
+                        {r.isCurrent && (
+                          <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-[#1e5b88]">Now</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-2 text-right tabular-nums text-slate-600">{r.isFuture ? '—' : num(r.tasks)}</td>
+                      <td className="py-2 px-2 text-right tabular-nums font-semibold text-slate-900">{r.isFuture ? '—' : num(r.pts)}</td>
+                      <td className="py-2 px-2 text-right tabular-nums text-slate-500">{r.target > 0 ? num(r.target) : '—'}</td>
+                      <td className="py-2 pl-2 text-right whitespace-nowrap">
+                        {!r.isFuture && r.target > 0 ? (
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <div className="hidden sm:block w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${r.pct >= 100 ? 'bg-emerald-500' : r.pct >= 70 ? 'bg-[#1e5b88]' : r.pct > 0 ? 'bg-amber-500' : 'bg-slate-300'}`}
+                                style={{ width: `${Math.min(100, r.pct)}%` }}
+                              />
+                            </div>
+                            <span className={`inline-flex items-center justify-end min-w-[40px] text-[12px] font-semibold tabular-nums ${
+                              r.pct >= 100 ? 'text-emerald-700' : r.pct >= 70 ? 'text-[#1e5b88]' : r.pct > 0 ? 'text-amber-700' : 'text-slate-400'
+                            }`}>
+                              {r.pct}%
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 bg-slate-50/80 font-semibold text-slate-900">
+                    <td className="py-2.5 pr-2 text-[12px]">{monthlyAchievement.year} Total</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums text-[12px]">{num(monthlyAchievement.totalTasks)}</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums text-[12px]">{num(monthlyAchievement.totalPts)}</td>
+                    <td className="py-2.5 px-2 text-right tabular-nums text-[12px] text-slate-600">{monthlyAchievement.totalTarget > 0 ? num(monthlyAchievement.totalTarget) : '—'}</td>
+                    <td className="py-2.5 pl-2 text-right tabular-nums text-[12px]">
+                      {monthlyAchievement.totalTarget > 0 ? (
+                        <span className={monthlyAchievement.totalPct >= 100 ? 'text-emerald-700' : monthlyAchievement.totalPct >= 70 ? 'text-[#1e5b88]' : 'text-slate-700'}>
+                          {monthlyAchievement.totalPct}%
+                        </span>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        </div>
 
       </div>
       )}
