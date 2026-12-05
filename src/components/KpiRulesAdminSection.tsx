@@ -256,7 +256,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   onTargetsSaved,
   toast,
 }: KpiRulesAdminSectionProps) {
-  const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory>('ALL');
+  const [catFilter, setCatFilter] = useState<'ALL' | KpiCategory | 'SUPPORT'>('ALL');
   // (03 Dec 2026) Phnom Penh or Regional: the targets and the point matrix below show that region only
   const [region, setRegion] = useState<KpiSettingsRegion>('PP');
   const isReg = region === 'REG';
@@ -290,7 +290,13 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   const filteredRules = useMemo(
     () =>
       rules
-        .filter((r) => catFilter === 'ALL' || r.category === catFilter)
+        .filter((r) =>
+          catFilter === 'ALL'
+            ? true
+            : catFilter === 'SUPPORT'
+            ? isHoTaskCode(r.code) || r.category === 'Other'
+            : r.category === catFilter
+        )
         // (5 Dec 2026) Back Office tasks are kept apart: Phnom Penh ones on the Phnom Penh tab, Regional ones on the Regional tab
         .filter((r) => !isHoTaskCode(r.code) || hoTaskRegion(r.code) === region)
         .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
@@ -899,8 +905,9 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className={`${CAPSULE_TRACK_COMPACT_CLS} text-[11px] flex-wrap`} role="tablist" aria-label="KPI category filter">
-              {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit'] as const).map((c) => {
+              {(['ALL', 'POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'SUPPORT'] as const).map((c) => {
                 const active = catFilter === c;
+                const label = c === 'ALL' ? 'All categories' : c === 'SUPPORT' ? (isReg ? 'Regional Support' : 'HO Support') : c;
                 return (
                   <button
                     key={c}
@@ -920,7 +927,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                         className={CAPSULE_PILL_CLS}
                       />
                     )}
-                    <span className="relative z-10">{c === 'ALL' ? 'All categories' : c}</span>
+                    <span className="relative z-10">{label}</span>
                   </button>
                 );
               })}

@@ -17,13 +17,13 @@ import {
 interface Props { toast: (m: string) => void; onChanged?: () => void }
 
 const BOOTH_OPTIONS: { v: BoothMode; title: string; text: string }[] = [
-  { v: 'shared', title: 'Shared by Booth Tag (recommended)', text: 'Staff with the same Booth Tag on the same day share the points of all their tasks equally; each gets the booth points or the share, whichever is higher. Half-day staff share only the tasks done in their hours.' },
-  { v: 'higher', title: 'Higher of booth points or own points', text: 'Each staff member alone: the booth points, or the points of their own tasks that day if higher. No sharing.' },
-  { v: 'fixed', title: 'Fixed booth points (as before)', text: 'The booth points are added on top of the tasks done that day.' },
+  { v: 'shared', title: 'Shared by Booth Tag (recommended)', text: 'Split daily team points equally (min. booth rate; half-day uses shift hours).' },
+  { v: 'higher', title: 'Higher of booth or own points', text: 'Individual only: booth rate or own daily points, whichever is higher.' },
+  { v: 'fixed', title: 'Fixed booth points', text: 'Add booth points on top of daily tasks.' },
 ];
 const STANDBY_OPTIONS: { v: StandbyMode; title: string; text: string }[] = [
-  { v: 'higher', title: 'Higher of standby points or own points (recommended)', text: 'Individual, never shared: the standby points, or the points of the staff member\'s own tasks in the standby hours if higher.' },
-  { v: 'fixed', title: 'Fixed standby points (as before)', text: 'The standby points are added on top of the tasks done that day.' },
+  { v: 'higher', title: 'Higher of standby or own points (recommended)', text: 'Individual only: standby rate or own shift points, whichever is higher.' },
+  { v: 'fixed', title: 'Fixed standby points', text: 'Add standby points on top of daily tasks.' },
 ];
 
 export const KpiEventSettingsCard = memo(function KpiEventSettingsCard({ toast, onChanged }: Props) {
@@ -86,12 +86,12 @@ export const KpiEventSettingsCard = memo(function KpiEventSettingsCard({ toast, 
             ))}
             {form.boothMode === 'shared' && (
               <label className="flex items-center gap-2 text-slate-700">
-                A half-day staff member counts as
+                Half-day weight:
                 <select value={String(form.halfDayWeight)} onChange={(e) => setForm({ ...form, halfDayWeight: Number(e.target.value) })} data-half-weight
                   className="px-2 py-1 rounded-lg border border-slate-200 bg-white">
                   {[0.25, 0.5, 0.75, 1].map((w) => <option key={w} value={w}>{w === 1 ? '1 person' : `${w} person`}</option>)}
                 </select>
-                in the full-day share
+                of full-day share
               </label>
             )}
           </fieldset>
@@ -106,18 +106,18 @@ export const KpiEventSettingsCard = memo(function KpiEventSettingsCard({ toast, 
               ))}
             </fieldset>
             <fieldset className="flex flex-col gap-2">
-              <legend className="text-[12px] font-semibold text-slate-800 mb-1">POS Terminal &amp; Sound Box installation / replacement</legend>
+              <legend className="text-[12px] font-semibold text-slate-800 mb-1">POS &amp; Sound Box install / replace</legend>
               <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 cursor-pointer">
                 <input type="checkbox" className={radio} checked={form.installPerSubmission} onChange={(e) => setForm({ ...form, installPerSubmission: e.target.checked })} data-per-submission />
                 <span><span className="font-semibold text-slate-900">Once per submission (outlet)</span><br />
-                  <span className="text-slate-600">3 terminals installed in one submission = 1 KPI task. Untick to count every device.</span></span>
+                  <span className="text-slate-600">Count 1 KPI task per submission (untick to count per device).</span></span>
               </label>
             </fieldset>
           </div>
           <p className="lg:col-span-2 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
-              Points come from <b>Booth Event</b> and <b>Standby VIP</b> (Full / Half Day) below. Shared mode splits team points equally with the event rate as minimum (half-day uses form hours).
+              Uses <b>Booth Event</b> &amp; <b>Standby VIP</b> (Full / Half Day) rates below.
               {saved?.updatedBy ? ` Updated by ${saved.updatedBy}.` : ''}
             </span>
           </p>

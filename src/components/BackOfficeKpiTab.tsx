@@ -241,7 +241,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
               <span>My Daily KPI{selfMode && <span className="text-slate-500 font-normal text-xl sm:text-2xl"> · {me!.name}</span>}</span>
             </h1>
             <p className="text-sm sm:text-base leading-relaxed text-slate-600" data-bo-intro>
-              Record the KPI tasks you did each day: today or up to {backDays} days back. Field staff use the Merchant Visit app; everyone else records here with their own portal sign-in. Your results are in KPI Performance.
+              Log your daily KPI tasks (today or up to {backDays} days back). Results sync to KPI Performance.
             </p>
             {selfMode && (
               <p className="text-[12.5px] text-slate-600" data-bo-region={myRegion}>
