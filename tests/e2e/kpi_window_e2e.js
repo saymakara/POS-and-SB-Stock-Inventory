@@ -63,7 +63,7 @@ const summary = (dailyFrom) => {
   ok(extra.length === 1 && extra[0].p_from && ppDay(extra[0].p_from) === '2026-08-01', 'an older month reads its days once (from 1 August)', extra);
   const txt = await p.textContent('main');
   const m = /Month Tasks:\s*([\d,]+) tasks/.exec(txt || '');
-  ok(m && Number(m[1].replace(/,/g, '')) === 7 * 21,   // 21 work days in August 2026, 7 tasks each (only older days carry 7)
+  ok(m && Number(m[1].replace(/,/g, '')) === 7 * 31,   // (5 Dec 2026) all 31 days of August 2026 count (weekends too), 7 tasks each
     'August daily table shows August\'s days (' + (m && m[1]) + ' tasks)', (txt || '').slice(0, 200));
   // back to November and to August again: no more reads
   const n1 = calls.length;
