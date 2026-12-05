@@ -514,6 +514,7 @@ export const DEFAULT_KPI_TARGETS: KpiTargets = {
 };
 
 let cachedSettings: KpiSettingsData | null = null;
+let cachedSettingsAt = 0;
 
 export function getCachedKpiSettings(): KpiSettingsData {
   if (cachedSettings) return cachedSettings;
@@ -527,6 +528,7 @@ export function getCachedKpiSettings(): KpiSettingsData {
 
 export function clearKpiCache(): void {
   cachedSettings = null;
+  cachedSettingsAt = 0;
   latestSeries = null;
   olderDaysCache.clear();
   summaryCache.clear();
@@ -562,6 +564,7 @@ function readStaleAt(): number {
 }
 export function markKpiStale(): void {
   cachedSettings = null;
+  cachedSettingsAt = 0;
   kpiBorn.clear();
   olderDaysCache.clear();
   staleAt = Date.now();
@@ -837,14 +840,15 @@ export function patchCachedKpiTargets(targets: KpiTargets): void {
  * Ultra-fast settings fetcher for Settings -> Management KPI tab (0-15ms vs 2500ms).
  * Checks memory cache first, then calls the dedicated RPC or table queries.
  */
-export async function fetchFastKpiSettings(): Promise<KpiSettingsData> {
+export async function fetchFastKpiSettings(force = false): Promise<KpiSettingsData> {
   const existing = getCachedKpiSettings();
-  if (cachedSettings && cachedSettings.rules.length > 0) {
+  if (!force && cachedSettings && cachedSettings.rules.length > 0 && cachedSettingsAt > 0 && Date.now() - cachedSettingsAt < 60_000) {
     return cachedSettings;
   }
 
   if (!isSupabaseConfigured) {
     cachedSettings = { rules: DEFAULT_KPI_RULES, targets: DEFAULT_KPI_TARGETS };
+    cachedSettingsAt = Date.now();
     return cachedSettings;
   }
 
@@ -858,6 +862,7 @@ export async function fetchFastKpiSettings(): Promise<KpiSettingsData> {
         targets: mapTargets(d.targets),
       };
       cachedSettings = res;
+      cachedSettingsAt = Date.now();
       summaryCache.forEach((v, k) => {
         summaryCache.set(k, { ...v, rules: res.rules, targets: res.targets });
       });
@@ -881,6 +886,7 @@ export async function fetchFastKpiSettings(): Promise<KpiSettingsData> {
         targets: mapTargets(targetsRes.data),
       };
       cachedSettings = res;
+      cachedSettingsAt = Date.now();
       summaryCache.forEach((v, k) => {
         summaryCache.set(k, { ...v, rules: res.rules, targets: res.targets });
       });
@@ -1020,6 +1026,7 @@ export async function fetchKpiSummary(from: string | null, to: string | null, fo
       Boolean(seriesBundle) &&
       staffSliceRpcSupported !== false &&
       Date.now() - (seriesBundle?.fetchedAt || 0) < 900_000 &&
+      (seriesBundle?.fetchedAt || 0) >= readStaleAt() &&
       ((seriesBundle?.daily.length || 0) > 0 || (seriesBundle?.monthly.length || 0) > 0) &&
       // (26 Nov 2026) the kept day-by-day rows must reach back to the start of the period asked for
       (!seriesBundle?.dailyFrom || !from || ppYmdOf(from) >= seriesBundle.dailyFrom);

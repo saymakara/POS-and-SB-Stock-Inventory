@@ -185,7 +185,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       setKpiRules(cached.rules);
       setKpiTargets(cached.targets);
     }
-    fetchFastKpiSettings()
+    fetchFastKpiSettings(true)
       .then((data) => {
         if (!alive) return;
         setKpiRules(data.rules || []);
@@ -206,7 +206,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     const unsub = onPortalSync(['kpi'], () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        fetchFastKpiSettings()
+        fetchFastKpiSettings(true)
           .then((data) => {
             setKpiRules(data.rules || []);
             setKpiTargets(data.targets);

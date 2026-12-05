@@ -133,7 +133,7 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
                   </td>
                   <td className="py-1 pr-2">
                     <select value={c.row.cat} onChange={(e) => set(c.row.id, { cat: e.target.value as KpiCategory })} aria-label={`Category ${i + 1}`} className={`${CELL} border-slate-200`}>
-                      {CATS.map((k) => <option key={k} value={k}>{k}</option>)}
+                      {CATS.map((k) => <option key={k} value={k}>{k === 'Other' ? 'Back Office' : k}</option>)}
                     </select>
                   </td>
                   <td className="py-1 pr-2">
