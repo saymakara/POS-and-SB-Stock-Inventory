@@ -32,6 +32,9 @@ import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { usePager } from '../utils/usePager';
 import { Pager } from './Pager';
 import { useSort, SortTh } from '../utils/sort';
+import { ExportCsvButton } from './ExportCsvButton';
+import { downloadCsv } from '../utils/exportCsv';
+import { todayPP } from '../utils/time';
 import type { Branch } from '../types';
 
 type RegionTab = 'ALL' | 'Phnom Penh' | 'Regional';
@@ -214,6 +217,47 @@ export const MvStaffSection: React.FC<{
     }
   }, [triggerToast]);
 
+  const onExportCsv = useCallback(async (): Promise<number> => {
+    if (!sorted.length) return 0;
+    const tag = region === 'ALL' ? '' : `-${region.toLowerCase().replace(/\s+/g, '-')}`;
+    const headers = [
+      'No.', 'Staff ID', 'Name', 'Telegram', 'Branch ID', 'Branch', 'Region',
+      ...(gradesOn ? ['KPI Grade'] : []),
+      'KPI Role', 'Team Lead', 'Access', 'Portal Sign-In', 'Status',
+    ];
+    const rows = sorted.map((s, idx) => {
+      const branchLabel = branchName.get(s.branchId) || (s.branchId ? s.branchText.replace(/^\s*\d+\s*-\s*/, '') : s.branchText) || '';
+      const ownGrade = gradeIdOf(s);
+      const gradeLabel = s.region !== 'Regional'
+        ? ''
+        : ownGrade === 'NONE'
+          ? `Default · ${gradeName(grades?.defaultGrade || 'A')}`
+          : gradeName(ownGrade);
+      const tl = teamLeadOf(s.staffId);
+      const tlLabel = tl ? `${tl.branchIds.join(', ')}${tl.memberIds.length ? ` (+${tl.memberIds.length} staff)` : ''}${tl.active ? '' : ' [Off]'}` : '';
+      const access = [s.manager ? 'Management' : '', s.zoneLead ? 'Zone-Lead' : ''].filter(Boolean).join(' · ') || 'Staff';
+      const portal = portalEmpIds.has(s.staffId.toLowerCase()) ? 'Yes' : 'No';
+      const status = !s.inSheet ? 'Removed' : s.active ? 'Active' : 'Inactive';
+      return [
+        idx + 1,
+        s.staffId,
+        s.name || '',
+        s.telegram ? `@${s.telegram}` : '',
+        s.branchId || '',
+        branchLabel,
+        s.region,
+        ...(gradesOn ? [gradeLabel] : []),
+        KPI_LEVEL_LABEL[levelOf(s.staffId)],
+        tlLabel,
+        access,
+        portal,
+        status,
+      ];
+    });
+    downloadCsv(`merchant-visit-staff${tag}-${todayPP()}`, headers, rows);
+    return rows.length;
+  }, [sorted, region, gradesOn, branchName, gradeIdOf, gradeName, grades?.defaultGrade, teamLeadOf, portalEmpIds, levelOf]);
+
   const tabs: Array<{ id: RegionTab; label: string; n: number }> = [
     { id: 'ALL', label: 'All', n: counts.all },
     { id: 'Phnom Penh', label: 'Phnom Penh', n: counts.pp },
@@ -240,18 +284,25 @@ export const MvStaffSection: React.FC<{
             )}
           </p>
         </div>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={onSync}
-            disabled={!!waiting || data?.ready === false}
-            data-mv-staff-sync
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] hover:bg-[#d5eae6] disabled:opacity-60 cursor-pointer"
-          >
-            {waiting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-            {waiting ? 'Waiting for the app…' : 'Sync from Merchant Visit'}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <ExportCsvButton
+            onExport={onExportCsv}
+            toast={triggerToast}
+            title="Export the filtered Merchant Visit Staff list to CSV"
+          />
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onSync}
+              disabled={!!waiting || data?.ready === false}
+              data-mv-staff-sync
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#c3e0da] bg-[#eaf4f2] text-[#1d5c55] hover:bg-[#d5eae6] disabled:opacity-60 cursor-pointer"
+            >
+              {waiting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              {waiting ? 'Waiting for the app…' : 'Sync from Merchant Visit'}
+            </button>
+          )}
+        </div>
       </div>
 
       {data?.ready === false && (

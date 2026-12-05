@@ -89,7 +89,7 @@ const TOP10_BRANCH_COL_WIDTHS = [
 ] as const;
 
 /** (27 Nov 2026) Booth Event is shown as its own category on this page (on the server it is a Merchant Visit task). */
-type KpiViewCategory = KpiCategory | 'Booth Event';
+type KpiViewCategory = KpiCategory | 'Booth Event' | 'Back Office';
 const SPLIT_BOOTH = { splitBooth: true } as const;
 
 const CAT_COLORS: Record<KpiViewCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
@@ -99,6 +99,7 @@ const CAT_COLORS: Record<KpiViewCategory, { hex: string; badge: string; bar: str
   'Credit Card': { hex: '#f59e0b', badge: 'bg-amber-50 text-amber-700 border-amber-200/90', bar: 'bg-[#f59e0b]', dot: 'bg-[#f59e0b]', Icon: CreditCard },
   'Merchant Visit': { hex: '#2d6a4f', badge: 'bg-[#2d6a4f]/10 text-[#2d6a4f] border-[#2d6a4f]/20 font-semibold', bar: 'bg-[#2d6a4f]', dot: 'bg-[#2d6a4f]', Icon: ClipboardList },
   'Booth Event': { hex: '#b5446e', badge: 'bg-[#b5446e]/10 text-[#b5446e] border-[#b5446e]/20 font-semibold', bar: 'bg-[#b5446e]', dot: 'bg-[#b5446e]', Icon: Tent },
+  'Back Office': { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Briefcase },
   Other: { hex: '#64748b', badge: 'bg-slate-50 text-slate-600 border-slate-200', bar: 'bg-slate-500', dot: 'bg-slate-500', Icon: Layers },
 };
 
@@ -286,6 +287,7 @@ const STATIC_SUBCATEGORY_MAP = new Map(STATIC_SUBCATEGORY_DEFS.map((d) => [d.cod
 
 function resolveTaskRuleCategory(code: string, ruleMap: Map<string, KpiPointRule>): KpiViewCategory {
   if (isBoothEventCode(code)) return 'Booth Event';
+  if (isHoTaskCode(code)) return 'Back Office';
   const stat = STATIC_SUBCATEGORY_MAP.get(code);
   if (stat) return stat.category;
   const rule = ruleMap.get(code);
@@ -3023,21 +3025,23 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   );
 
   const activeSubCategoryCount = useMemo(() => {
+    const pool = categoryFilter === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
     const list = categoryFilter === 'ALL'
-      ? subCategoryBreakdown
-      : subCategoryBreakdown.filter((sc) => sc.category === categoryFilter);
+      ? pool
+      : pool.filter((sc) => sc.category === categoryFilter);
     return list.filter((sc) => sc.points !== 0 || sc.count > 0).length;
-  }, [subCategoryBreakdown, categoryFilter]);
+  }, [rawSubCategoryBreakdown, subCategoryBreakdown, categoryFilter]);
 
   const totalInSelectedCategory = useMemo(() => {
+    const pool = categoryFilter === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
     return categoryFilter === 'ALL'
-      ? subCategoryBreakdown.length
-      : subCategoryBreakdown.filter((sc) => sc.category === categoryFilter).length;
-  }, [subCategoryBreakdown, categoryFilter]);
+      ? pool.length
+      : pool.filter((sc) => sc.category === categoryFilter).length;
+  }, [rawSubCategoryBreakdown, subCategoryBreakdown, categoryFilter]);
 
   const displayedSubCategories = useMemo(() => {
     if (!showSubCategories) return [];
-    let list = subCategoryBreakdown;
+    let list = categoryFilter === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
     if (categoryFilter !== 'ALL') {
       list = list.filter((sc) => sc.category === categoryFilter);
     }
@@ -3060,7 +3064,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       );
     }
     return list;
-  }, [showSubCategories, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy, taskVol]);
+  }, [showSubCategories, rawSubCategoryBreakdown, subCategoryBreakdown, categoryFilter, subCatActiveOnly, subCatSearch, subCatRankBy, taskVol]);
 
   const displayedSubCategoryPoints = useMemo(() => {
     return displayedSubCategories.reduce((acc, sc) => acc + sc.points, 0);
@@ -5947,14 +5951,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                           onChange={handleCategoryChange}
                           items={([
                             { id: 'ALL' as const, label: 'All', catStyle: null, count: subCategoryBreakdown.length },
-                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event'] as KpiViewCategory[]).map((cat) => ({
-                              id: cat,
-                              label: cat,
-                              catStyle: CAT_COLORS[cat],
-                              count: subCatActiveOnly
-                                ? subCategoryBreakdown.filter((sc) => sc.category === cat && (sc.points > 0 || sc.count > 0)).length
-                                : subCategoryBreakdown.filter((sc) => sc.category === cat).length,
-                            })),
+                            ...(['KHQR', 'Sound Box', 'Credit Card', 'POS Terminal', 'Merchant Visit', 'Booth Event', 'Back Office'] as KpiViewCategory[]).map((cat) => {
+                              const pool = cat === 'Back Office' ? rawSubCategoryBreakdown : subCategoryBreakdown;
+                              return {
+                                id: cat,
+                                label: cat,
+                                catStyle: CAT_COLORS[cat],
+                                count: subCatActiveOnly
+                                  ? pool.filter((sc) => sc.category === cat && (sc.points > 0 || sc.count > 0)).length
+                                  : pool.filter((sc) => sc.category === cat).length,
+                              };
+                            }),
                           ])}
                         />
 
@@ -6461,7 +6468,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             </AnimatePresence>
           </div>
         </section>
-  ), [printLamTasks, taskVol, activeSubCategoryCount, backOfficeSubCatCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatIncludeBackOffice, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
+  ), [printLamTasks, taskVol, activeSubCategoryCount, backOfficeSubCatCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, rawSubCategoryBreakdown, showSubCategories, subCatActiveOnly, subCatIncludeBackOffice, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const top10Section = useMemo(() => (
