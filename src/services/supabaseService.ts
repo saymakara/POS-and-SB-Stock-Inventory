@@ -3139,6 +3139,8 @@ export interface StaffAccount {
   contact: string | null;
   telegramUsername?: string | null;
   location?: string | null;
+  /** (5 Dec 2026) User type: Phnom Penh or Regional (which Back Office KPI tasks the user records). null = the SQL of 5 Dec is not run */
+  kpiRegion?: 'Phnom Penh' | 'Regional' | null;
   active: boolean;
   mustChangePassword: boolean;
   updatedAt: string;
@@ -3154,6 +3156,7 @@ const mapStaff = (r: any): StaffAccount => ({
   contact: r.contact,
   telegramUsername: r.telegram_username || null,
   location: r.location || 'Phnom Penh',
+  kpiRegion: r.kpi_region === 'Regional' ? 'Regional' : r.kpi_region ? 'Phnom Penh' : null,
   active: !!r.active,
   mustChangePassword: !!r.must_change_password,
   updatedAt: r.updated_at,
@@ -3193,16 +3196,25 @@ export async function saveStaffAccount(p: {
   contact?: string;
   telegram_username?: string;
   location?: string;
+  kpi_region?: 'Phnom Penh' | 'Regional';
   active: boolean;
   password?: string;
 }): Promise<StaffAccount> {
   try {
     const body: any = Object.assign({}, p);
     if (!body.password) delete body.password;
+    delete body.kpi_region;
     const { data, error } = await supabase.rpc('admin_save_staff', { p: body });
     if (error) throw error;
+    let row: any = data;
+    // (5 Dec 2026) the User type (Phnom Penh / Regional): its own call, only once the SQL of 5 Dec is run (the column exists)
+    if (p.kpi_region && row && 'kpi_region' in row && row.kpi_region !== p.kpi_region) {
+      const t = await supabase.rpc('admin_set_user_type', { p: { emp_id: p.emp_id, kpi_region: p.kpi_region } });
+      if (t.error) throw t.error;
+      row = t.data;
+    }
     emitPortalSync(['staff', 'kpi'], { broadcast: true });
-    return mapStaff(data);
+    return mapStaff(row);
   } catch (err) {
     await reportCaughtError('saveStaffAccount', err, { target: p.emp_id });
     throw new Error(err instanceof Error ? err.message : String((err as any)?.message || err));
