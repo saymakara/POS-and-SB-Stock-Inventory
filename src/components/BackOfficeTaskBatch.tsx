@@ -8,7 +8,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { saveKpiRuleOnServer, type KpiCategory, type KpiPointRule } from '../services/kpiService';
-import { hoTaskCode } from '../services/hoSupportService';
+import { hoTaskCode, HO_REGION_LABEL, type HoRegion } from '../services/hoSupportService';
 
 const CATS: KpiCategory[] = ['POS Terminal', 'Sound Box', 'KHQR', 'Credit Card', 'Merchant Visit', 'Other'];
 const MAX_ROWS = 50;
@@ -19,6 +19,8 @@ interface Row { id: number; name: string; cat: KpiCategory; desc: string; pts: s
 export interface BackOfficeTaskBatchProps {
   /** the codes already in the matrix (a name giving one of them is refused) */
   existingCodes: Set<string>;
+  /** (5 Dec 2026) the tab it is added on: the tasks are for that region's portal users only */
+  region?: HoRegion;
   defaultCategory: KpiCategory;
   onSaved: (r: KpiPointRule) => void;
   onClose: () => void;
@@ -31,7 +33,7 @@ export function parseBoLine(line: string): { name: string; pts: string } {
   return { name: (m ? m[1] : line).trim(), pts: m && m[2] ? m[2] : '' };
 }
 
-export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existingCodes, defaultCategory, onSaved, onClose, toast }) => {
+export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existingCodes, region = 'PP', defaultCategory, onSaved, onClose, toast }) => {
   const seq = useRef(1);
   const blank = (from?: Row): Row => ({ id: seq.current++, name: '', cat: from?.cat || defaultCategory, desc: '', pts: from?.pts || '5', unit: from?.unit || 'per task' });
   const [rows, setRows] = useState<Row[]>(() => [blank()]);
@@ -61,9 +63,9 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
   // what each row would be, and why it cannot be saved
   const checked = useMemo(() => {
     const first = new Map<string, number>();                       // the first row of each name is kept; later copies are flagged
-    rows.forEach((r, i) => { const c = hoTaskCode(r.name); if (c && !first.has(c)) first.set(c, i); });
+    rows.forEach((r, i) => { const c = hoTaskCode(r.name, region); if (c && !first.has(c)) first.set(c, i); });
     return rows.map((r, i) => {
-      const code = hoTaskCode(r.name);
+      const code = hoTaskCode(r.name, region);
       const pts = Number(r.pts);
       let problem = '';
       if (!r.name.trim()) problem = '';
@@ -73,7 +75,7 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
       else if (r.pts.trim() === '' || !Number.isFinite(pts) || pts < 0) problem = 'Points: 0 or more.';
       return { row: r, code, problem: r.err || problem, empty: !r.name.trim() };
     });
-  }, [rows, existingCodes]);
+  }, [rows, existingCodes, region]);
   const ready = checked.filter((c) => !c.empty && !c.problem);
   const blocked = checked.filter((c) => !c.empty && c.problem);
 
@@ -96,7 +98,7 @@ export const BackOfficeTaskBatch: React.FC<BackOfficeTaskBatchProps> = ({ existi
       return left.length ? left : [blank(rs[rs.length - 1])];
     });
     setSaving(false);
-    if (savedIds.size) toast(`Added ${savedIds.size} Back Office task${savedIds.size === 1 ? '' : 's'}. Staff see ${savedIds.size === 1 ? 'it' : 'them'} in My Daily KPI.`);
+    if (savedIds.size) toast(`Added ${savedIds.size} Back Office task${savedIds.size === 1 ? '' : 's'}. ${HO_REGION_LABEL[region]} users see ${savedIds.size === 1 ? 'it' : 'them'} in My Daily KPI.`);
     if (errs.size) toast(`${errs.size} task${errs.size === 1 ? '' : 's'} not saved – see the list.`);
     if (savedIds.size && !errs.size && !blocked.length) onClose();
   };

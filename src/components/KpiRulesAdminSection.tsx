@@ -44,7 +44,7 @@ import {
 import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
 import { KpiRegionalGradesCard } from './KpiRegionalGradesCard';
-import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
+import { hoTaskCode, hoTaskRegion, isHoTaskCode, HO_REGION_LABEL } from '../services/hoSupportService';
 import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 
 export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
@@ -119,7 +119,8 @@ const KpiRuleRow = memo(function KpiRuleRow({
   const catStyle = CAT_COLORS[rule.category] || CAT_COLORS.Other;
   const CatIcon = catStyle.Icon;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
-  const isReg = region === 'REG';
+  // (5 Dec 2026) a Back Office task belongs to one region (its own tab): its points are edited as they are, never as a Regional override
+  const isReg = region === 'REG' && !isHoTaskCode(rule.code);
   const changed = isReg ? regChanged : ptsChanged;
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
@@ -290,6 +291,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     () =>
       rules
         .filter((r) => catFilter === 'ALL' || r.category === catFilter)
+        // (5 Dec 2026) Back Office tasks are kept apart: Phnom Penh ones on the Phnom Penh tab, Regional ones on the Regional tab
+        .filter((r) => !isHoTaskCode(r.code) || hoTaskRegion(r.code) === region)
         .sort((a, b) => (a.sortOrder - b.sortOrder) || a.code.localeCompare(b.code)),
     // (region: a new list when the region changes, so a sort by points uses that region's points)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,7 +304,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
     subCategory: (r) => r.subCategory,
     description: (r) => r.description,
     unit: (r) => r.unit,
-    points: (r) => (isReg && typeof r.pointsRegional === 'number' ? r.pointsRegional : r.points),
+    points: (r) => (isReg && !isHoTaskCode(r.code) && typeof r.pointsRegional === 'number' ? r.pointsRegional : r.points),
     status: (r) => (r.active ? 'Active' : 'Inactive'),
   });
 
@@ -417,7 +420,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
       toast('Enter both a Task Code and Sub-Category name.');
       return;
     }
-    if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub))) {
+    if (newBo && (!isHoTaskCode(newCode.trim().toUpperCase()) || newCode.trim().toUpperCase() !== hoTaskCode(newSub, region))) {
       toast('Back Office task: give it a name with letters or digits.');
       return;
     }
@@ -956,13 +959,15 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   onChange={(e) => {
                     const on = e.target.checked;
                     setNewBo(on);
-                    setNewCode(on ? hoTaskCode(newSub) : newCat === 'Merchant Visit' && newSub.trim() ? mvCodeOf(newSub) : '');
+                    setNewCode(on ? hoTaskCode(newSub, region) : newCat === 'Merchant Visit' && newSub.trim() ? mvCodeOf(newSub) : '');
                   }}
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-semibold">Back Office task</span>
-                  <span className="text-slate-500"> · recorded in the portal, not in the Merchant Visit app: each portal user records their own in My Daily KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name. Add several at once below.</span>
+                  <span className="font-semibold">Back Office task · {HO_REGION_LABEL[region]}</span>
+                  <span className="text-slate-500"> · recorded in the portal, not in the Merchant Visit app: each portal user records their own in My Daily KPI (sidebar); it counts in KPI Performance like any task. </span>
+                  <span className="text-slate-700" data-kpi-bo-region={region}>Only for {HO_REGION_LABEL[region]} portal users (Staff Accounts → User type); {region === 'REG' ? 'Phnom Penh' : 'Regional'} tasks are on the {region === 'REG' ? 'Phnom Penh' : 'Regional'} tab. </span>
+                  <span className="text-slate-500">The code is made from the task name. Add several at once below.</span>
                 </span>
               </label>
               {!newBo && (<>
@@ -1001,7 +1006,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                   value={newSub}
                   onChange={(e) => {
                     setNewSub(e.target.value);
-                    if (newBo) setNewCode(hoTaskCode(e.target.value));
+                    if (newBo) setNewCode(hoTaskCode(e.target.value, region));
                     else if (newCat === 'Merchant Visit') setNewCode(mvCodeOf(e.target.value));
                   }}
                   placeholder={newCat === 'Merchant Visit' ? 'The activity name, exactly as in the app (e.g. Account Opening)' : 'e.g. Merchant Staff Training'}
@@ -1048,6 +1053,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
             </form>
             {newBo && (
               <BackOfficeTaskBatch
+                key={region}
+                region={region}
                 existingCodes={existingCodes}
                 defaultCategory={newCat}
                 onSaved={onRuleSaved}
