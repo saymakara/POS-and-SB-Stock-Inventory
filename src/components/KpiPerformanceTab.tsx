@@ -2008,20 +2008,14 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         };
       });
 
-    // Calculate benchmark exclusively on active field staff so management or zero-task supplemented roles do not distort targets
-    // (2 Dec 2026) per region: Phnom Penh staff against the Phnom Penh target, Regional staff against the Regional one
-    // (3 Dec 2026) and per Regional grade: each grade's staff against that grade's target
+    // (5 Dec 2026) Each staff member is measured against the CONFIGURED target of their group (KPI Settings): the
+    // Phnom Penh target, or their Regional grade's target. The automatic fallback (when under 8% of a group reached the
+    // target, the group's average, at least 8 pts, replaced it) is removed: it changed the target without showing it,
+    // e.g. 24 pts against Grade A's 25 read 300% (24 / 8) instead of 96%, and the Branch table did not use it.
     const groupOf = (s: { isRegional: boolean; gradeId: string }) => (s.isRegional ? 'R' + s.gradeId : 'P');
-    const benchmark = (group: string, gradeId: string): number => {
-      const target = group === 'P' ? activeTargets.staff : gradeTarget(regGrades?.grades.find((g) => g.id === gradeId) || null);
-      const fieldStaff = base.filter((s) => groupOf(s) === group && !s.isManagement && (s.totalTasks > 0 || s.posSubmitted > 0 || s.sbSubmitted > 0 || s.ccSubmitted > 0));
-      const totalFieldStaff = fieldStaff.length;
-      const avgPts = totalFieldStaff > 0 ? fieldStaff.reduce((acc, s) => acc + s.totalPoints, 0) / totalFieldStaff : 0;
-      const rawTargetHit = fieldStaff.filter((s) => s.totalPoints >= target).length;
-      return totalFieldStaff > 0 && rawTargetHit / totalFieldStaff >= 0.08
-        ? target
-        : Math.max(8, Math.round(avgPts) || target);
-    };
+    const benchmark = (group: string, gradeId: string): number => (
+      group === 'P' ? activeTargets.staff : gradeTarget(regGrades?.grades.find((g) => g.id === gradeId) || null)
+    );
     const effByGroup = new Map<string, number>();
     const effTargetOf = (s: { isRegional: boolean; gradeId: string }): number => {
       const g = groupOf(s);
