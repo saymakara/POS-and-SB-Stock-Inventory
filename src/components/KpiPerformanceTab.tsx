@@ -1848,6 +1848,55 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     };
   }, [monthWorkDaysSummary.workDays, data?.targets?.workDaysInMonth, dailyMatrixMonth, matrixDays]);
 
+  // (5 Dec 2026) The Status of the Branch / Staff tables follows the PERIOD shown, like the % column. Before, it always
+  // used this month's pace (e.g. Day 4/22), so on "Today" a daily target of 8 pts became ~1 pt and 2.4 pts (30%) read
+  // "Outstanding". Now: a day, a 7-day, a past or a custom period is rated on its full target; only a period still
+  // running (this week, this month, this quarter) is rated on the work days elapsed so far.
+  const periodPacing = useMemo(() => {
+    // known false (All time): the cards keep the month view's pace
+    if (!range.from) return { totalWorkDays: 1, elapsedWorkDays: 1, pacingRatio: 1, known: false };
+    const today = todayPP();
+    const monSat = data?.targets?.workingDaysMode === 'mon_sat';
+    const exclHol = data?.targets?.excludeHolidays !== false;
+    const isWork = (ymd: string) => {
+      const [y, m, d] = ymd.split('-').map(Number);
+      const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      if (dow === 0 || (!monSat && dow === 6)) return false;
+      return !(exclHol && getCambodiaHoliday(ymd));
+    };
+    const firstOfNext = (ymd: string, months: number) => {
+      const [y, m] = ymd.split('-').map(Number);
+      const t = y * 12 + (m - 1) + months;
+      return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-01`;
+    };
+    let lo = ppYmdOf(range.from);
+    let hi = today;
+    if (range.to) hi = addDaysYmd(ppYmdOf(range.to), -1);
+    else if (period === 'WEEK') hi = addDaysYmd(lo, 6);
+    else if (period === 'MONTH' || period === 'BOTH') { lo = `${today.slice(0, 7)}-01`; hi = addDaysYmd(firstOfNext(today, 1), -1); }
+    else if (period === 'QUARTER') hi = addDaysYmd(firstOfNext(lo, 3), -1);
+    let total = 0;
+    let elapsed = 0;
+    for (let d = lo, i = 0; d <= hi && i < 400; d = addDaysYmd(d, 1), i++) {
+      if (isWork(d)) { total += 1; if (d <= today) elapsed += 1; }
+    }
+    total = Math.max(1, total);                       // a weekend / holiday only period: 1 day
+    const e = Math.max(1, Math.min(total, elapsed));
+    // a finished period (or one that ends today) is rated on its full target
+    const pacingRatio = hi <= today ? 1 : Math.min(1, Math.max(0.01, e / total));
+    return { totalWorkDays: total, elapsedWorkDays: e, pacingRatio, known: true };
+  }, [range.from, range.to, period, data?.targets?.workingDaysMode, data?.targets?.excludeHolidays]);
+  // (5 Dec 2026) the table header names the target of the period and region shown (Regional: its own target / grades)
+  const headerTargetEl = useMemo(() => {
+    const per = range.targetKind === 'daily' ? 'per day' : range.targetKind === 'weekly' ? 'per week'
+      : range.targetKind === 'quarterly' ? 'per quarter' : `${monthWorkDaysSummary.workDays} work days`;
+    if (regionView === 'REG' && regGrades?.grades?.length) {
+      return <>Target by Regional grade <span className="text-slate-400 font-normal">({per})</span></>;
+    }
+    const v = regionView === 'REG' ? activeTargetsReg.staff : activeTargets.staff;
+    return <>Target <strong className="font-semibold text-slate-800 tabular-nums">{fmtPts(v)}</strong> pts/staff <span className="text-slate-400 font-normal">({per})</span></>;
+  }, [range.targetKind, monthWorkDaysSummary.workDays, regionView, regGrades, activeTargetsReg.staff, activeTargets.staff]);
+
   const enrichedStaff = useMemo(() => {
     if (!data) return [];
 
@@ -1991,7 +2040,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           : (effectiveStaffTarget > 0 ? Math.min(999, Math.round((s.totalPoints / effectiveStaffTarget) * 1000) / 10) : 100);
 
         // Pacing target based on elapsed work days (e.g. Day 1: target = daily target)
-        const pacingStaffTarget = Math.max(1, Math.round(effectiveStaffTarget * pacingInfo.pacingRatio));
+        const pacingStaffTarget = Math.max(1, Math.round(effectiveStaffTarget * periodPacing.pacingRatio));
         const pacingPct = s.isManagement
           ? (s.totalPoints > 0 && pacingStaffTarget > 0 ? Math.min(999, Math.round((s.totalPoints / pacingStaffTarget) * 1000) / 10) : 0)
           : (pacingStaffTarget > 0 ? Math.min(999, Math.round((s.totalPoints / pacingStaffTarget) * 1000) / 10) : 100);
@@ -2011,7 +2060,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         if (a.isManagement !== b.isManagement) return a.isManagement ? 1 : -1;
         return a.staffName.localeCompare(b.staffName);
       });
-  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, specialShiftSet, teamLeadSet, pacingInfo, regionView]);
+  }, [data, rmFor, branchNameMap, activeTargets.staff, gradeTarget, gradeOf, regGrades, ppDirectoryScope, staffMetaMap, exemptSet, hoSet, regSupSet, specialShiftSet, teamLeadSet, periodPacing, regionView]);
 
   // (3 Dec 2026) the grades of each branch's Regional field staff: a branch's Regional target is the sum of theirs
   const regBranchGrades = useMemo(() => {
@@ -2130,7 +2179,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         const targetPct = dynamicBranchTarget > 0 ? Math.min(999, Math.round((b.totalPoints / dynamicBranchTarget) * 1000) / 10) : 100;
 
         // Pacing target based on elapsed work days (e.g. Day 1: 25 pts = 100% Meet Target)
-        const pacingBranchTarget = Math.max(1, Math.round(dynamicBranchTarget * pacingInfo.pacingRatio));
+        const pacingBranchTarget = Math.max(1, Math.round(dynamicBranchTarget * periodPacing.pacingRatio));
         const pacingPct = pacingBranchTarget > 0 ? Math.min(999, Math.round((b.totalPoints / pacingBranchTarget) * 1000) / 10) : 100;
         const rating = getKpiRating(pacingPct, false);
         return {
@@ -2143,7 +2192,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         };
       })
       .sort((a, b) => b.totalPoints - a.totalPoints || b.totalTasks - a.totalTasks);
-  }, [enrichedStaff, branchNameMap, ruleMap, regionalRuleMap, activeTargets.staff, regStaffTargetFor, gradeTarget, gradeOf, pacingInfo]);
+  }, [enrichedStaff, branchNameMap, ruleMap, regionalRuleMap, activeTargets.staff, regStaffTargetFor, gradeTarget, gradeOf, periodPacing]);
 
   const taskCatalog = useMemo(() => {
     const agg = new Map<string, {
@@ -4956,8 +5005,10 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
           ) : (
             <>
               {(() => {
-                const elapsedDays = Math.max(1, pacingInfo.elapsedWorkDays);
-                const totalDays = Math.max(1, pacingInfo.totalWorkDays);
+                // (5 Dec 2026) the days of the period shown (Today: 1 day), not of this month
+                const runPace = periodPacing.known ? periodPacing : pacingInfo;
+                const elapsedDays = Math.max(1, runPace.elapsedWorkDays);
+                const totalDays = Math.max(1, runPace.totalWorkDays);
                 const dailyRunRatePts = Math.round((totals.totalPoints / elapsedDays) * 10) / 10;
                 const dailyRunRateTasks = Math.round((totals.totalTasks / elapsedDays) * 10) / 10;
                 const targetPerDayPts = totals.totalBranchTargetPoints > 0
@@ -5019,7 +5070,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                       }
                       icon={TrendingUp}
                       accentColor="emerald"
-                      badge={`Day ${elapsedDays}/${totalDays}`}
+                      badge={totalDays === 1 ? '1 day' : `Day ${elapsedDays}/${totalDays}`}
                       onClick={() => handleCardClick('daily-run-rate', 'timeline')}
                       active={selectedCard === 'daily-run-rate'}
                       staggerIndex={2}
@@ -5063,7 +5114,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
       </section>
     // renderPeriodControl is rebuilt each render; everything it shows is listed here (periodMenuAt, periodMenuOpen, period...)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
+  ), [activePeriodLabel, activeTargets.label, applyCustomDates, canStepCustomForward, categoryFilter, data, effCustomHi, effCustomLo, enrichedStaff, forceReload, handleCardClick, handleMetricModeChange, handleRegionViewChange, isSingleCustomDate, isTaskMode, load, loadError, loading, metricMode, metricModeItems, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, periodPacing, period, periodMenuAt, periodMenuOpen, regionTabItems, regionView, selectedCard, stepCustomPeriod, today, totals.activeBranchCount, totals.activeStaffCount, totals.avgBranchPts, totals.avgBranchTasks, totals.avgStaffPts, totals.avgStaffTasks, totals.boothPoints, totals.boothTasks, totals.branchesOnTarget, totals.mgtStaffCount, totals.raw.extra, totals.staffOnTarget, totals.targetAchievementPct, totals.totalBranchTargetPoints, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const navSection = useMemo(() => (
@@ -7053,8 +7104,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                         <span className="text-slate-400 font-normal"> of {filteredBranches.length}</span>
                       )}
                       <span className="mx-1.5 text-slate-300">·</span>
-                      Target <strong className="font-semibold text-slate-800 tabular-nums">{fmtPts(activeTargets.staff)}</strong> pts/staff × active officers
-                      <span className="text-slate-400 font-normal"> ({monthWorkDaysSummary.workDays} work days)</span>
+                      {headerTargetEl}{' '}× active officers
                     </>
                   ) : (
                     <>
@@ -7063,8 +7113,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                         <span className="text-slate-400 font-normal"> of {filteredStaff.length}</span>
                       )}
                       <span className="mx-1.5 text-slate-300">·</span>
-                      Target <strong className="font-semibold text-slate-800 tabular-nums">{fmtPts(activeTargets.staff)}</strong> pts/staff
-                      <span className="text-slate-400 font-normal"> ({monthWorkDaysSummary.workDays} work days)</span>
+                      {headerTargetEl}
                     </>
                   )}
                 </span>
@@ -7860,7 +7909,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               {isTaskMode ? fmtInt(b.totalTasks) : fmtPts(b.totalPoints)}
                             </span>
                             <span className="min-w-0 pl-1 pr-1.5"><TargetBar pct={b.targetPct} points={b.totalPoints} target={b.effectiveTarget} pacingPct={b.pacingPct} pacingTarget={b.pacingTarget} /></span>
-                            <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={b.rating} pacingPct={b.pacingPct} title={`Pacing: ${b.pacingPct}% (${fmtPts(b.totalPoints)} / ${fmtPts(b.pacingTarget)} pts pacing target for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`} /></span>
+                            <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={b.rating} pacingPct={b.pacingPct} title={`Pacing: ${b.pacingPct}% (${fmtPts(b.totalPoints)} / ${fmtPts(b.pacingTarget)} pts ${periodPacing.pacingRatio < 1 ? `pacing target for Day ${periodPacing.elapsedWorkDays}/${periodPacing.totalWorkDays}` : 'target for this period'})`} /></span>
                             <ChevronDown className={`w-4 h-4 text-slate-400 justify-self-end transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                           </button>
 
@@ -8340,7 +8389,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               {isTaskMode ? fmtInt(s.totalTasks) : fmtPts(s.totalPoints)}
                             </span>
                             <span className="min-w-0 pl-1 pr-1.5"><TargetBar pct={s.targetPct} points={s.totalPoints} target={s.effectiveTarget} pacingPct={s.pacingPct} pacingTarget={s.pacingTarget} isManagement={s.isManagement} /></span>
-                            <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={s.rating} pacingPct={s.pacingPct} title={`Pacing: ${s.pacingPct}% (${fmtPts(s.totalPoints)} / ${fmtPts(s.pacingTarget)} pts pacing target for Day ${pacingInfo.elapsedWorkDays}/${pacingInfo.totalWorkDays})`} /></span>
+                            <span className="min-w-0 pl-2 flex items-center"><RatingBadge rating={s.rating} pacingPct={s.pacingPct} title={`Pacing: ${s.pacingPct}% (${fmtPts(s.totalPoints)} / ${fmtPts(s.pacingTarget)} pts ${periodPacing.pacingRatio < 1 ? `pacing target for Day ${periodPacing.elapsedWorkDays}/${periodPacing.totalWorkDays}` : 'target for this period'})`} /></span>
                             <ChevronDown className={`w-4 h-4 text-slate-400 justify-self-end transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                           </button>
 
@@ -8376,7 +8425,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
         </div>
     )}
   </section>
-  ), [activeMonthlyBaseRows.length, activeTargets.label, activeTargets.staff, activeTaskMeta, availableMatrixYears, availableMonths, branchPg, branchSortDir, branchSortKey, branchSubView, categoryFilter, dailyBranchPg, dailyMatrixMonth, dailySortDir, dailySortKey, dailyStaffPg, dailyStaffSortDir, dailyStaffSortKey, data, dayUnit, deferredQuery, enrichedStaff, exportBranchCsv, exportDailyBranchCsv, exportDailyStaffCsv, exportMonthlyCsv, exportStaffCsv, filteredBranches.length, filteredStaff.length, fmtDay, handleStaffLevelChange, handleStatusFilterChange, handleTableModeChange, isMatrixPending, isTaskMode, loading, loadingOlderDays, matrixDayTotals.allGrandTotal, matrixDayTotals.avgDailyTotal, matrixDayTotals.totalsByDay, matrixDays, matrixDaysMap, matrixStaffDayTotals.allGrandTotal, matrixStaffDayTotals.avgDailyTotal, matrixStaffDayTotals.totalsByDay, matrixStatusCounts, matrixTabItems, matrixTabValue, metricMode, monthWorkDaysSummary.daysInMonth, monthWorkDaysSummary.weekdayHolidays, monthWorkDaysSummary.weekendDays, monthWorkDaysSummary.workDays, monthlyMatrixData.levelCounts.all, monthlyMatrixData.levelCounts.field, monthlyMatrixData.levelCounts.hoSupport, monthlyMatrixData.levelCounts.regSupport, monthlyMatrixData.levelCounts.management, monthlyMatrixData.levelCounts.teamLead, monthlyMatrixMeta, monthlyMatrixYear, monthlyPg, monthlySortDir, monthlySortKey, monthlyTotals.avgPerMonth, monthlyTotals.byMonth, monthlyTotals.byMonthPoints, monthlyTotals.byMonthTasks, monthlyTotals.grandPoints, monthlyTotals.grandTasks, monthlyTotals.grandTotal, monthlyTotals.pct, monthlyTotals.totalTargetPerMonth, needsOlderDays, olderCovered, olderDaysError, openBranch, openStaff, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, query, rmFor, ruleMap, sortedDailyBranchRows, sortedDailyStaffRows, sortedMonthlyRows, staffLevelFilter, staffPg, staffSortDir, staffSortKey, staffSubView, statusFilter, statusFilteredBranches, statusFilteredStaff, stepDailyMonth, stepMatrixYear, tableMode, tableTaskFilterEl, taskFilter, trackedMatrixMonthCount, triggerToast, view]);
+  ), [activeMonthlyBaseRows.length, activeTargets.label, activeTargets.staff, activeTaskMeta, availableMatrixYears, availableMonths, branchPg, branchSortDir, branchSortKey, branchSubView, categoryFilter, dailyBranchPg, dailyMatrixMonth, dailySortDir, dailySortKey, dailyStaffPg, dailyStaffSortDir, dailyStaffSortKey, data, dayUnit, deferredQuery, enrichedStaff, exportBranchCsv, exportDailyBranchCsv, exportDailyStaffCsv, exportMonthlyCsv, exportStaffCsv, filteredBranches.length, filteredStaff.length, fmtDay, handleStaffLevelChange, handleStatusFilterChange, handleTableModeChange, isMatrixPending, isTaskMode, loading, loadingOlderDays, matrixDayTotals.allGrandTotal, matrixDayTotals.avgDailyTotal, matrixDayTotals.totalsByDay, matrixDays, matrixDaysMap, matrixStaffDayTotals.allGrandTotal, matrixStaffDayTotals.avgDailyTotal, matrixStaffDayTotals.totalsByDay, matrixStatusCounts, matrixTabItems, matrixTabValue, metricMode, monthWorkDaysSummary.daysInMonth, monthWorkDaysSummary.weekdayHolidays, monthWorkDaysSummary.weekendDays, monthWorkDaysSummary.workDays, monthlyMatrixData.levelCounts.all, monthlyMatrixData.levelCounts.field, monthlyMatrixData.levelCounts.hoSupport, monthlyMatrixData.levelCounts.regSupport, monthlyMatrixData.levelCounts.management, monthlyMatrixData.levelCounts.teamLead, monthlyMatrixMeta, monthlyMatrixYear, monthlyPg, monthlySortDir, monthlySortKey, monthlyTotals.avgPerMonth, monthlyTotals.byMonth, monthlyTotals.byMonthPoints, monthlyTotals.byMonthTasks, monthlyTotals.grandPoints, monthlyTotals.grandTasks, monthlyTotals.grandTotal, monthlyTotals.pct, monthlyTotals.totalTargetPerMonth, needsOlderDays, olderCovered, olderDaysError, openBranch, openStaff, pacingInfo.elapsedWorkDays, pacingInfo.totalWorkDays, periodPacing, headerTargetEl, query, rmFor, ruleMap, sortedDailyBranchRows, sortedDailyStaffRows, sortedMonthlyRows, staffLevelFilter, staffPg, staffSortDir, staffSortKey, staffSubView, statusFilter, statusFilteredBranches, statusFilteredStaff, stepDailyMonth, stepMatrixYear, tableMode, tableTaskFilterEl, taskFilter, trackedMatrixMonthCount, triggerToast, view]);
 
   return (
     <div className="flex flex-col gap-6 sm:gap-7 apple-tab-panel" aria-label="KPI Performance">
