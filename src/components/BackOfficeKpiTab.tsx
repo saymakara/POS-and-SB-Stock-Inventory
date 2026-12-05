@@ -357,10 +357,11 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
               {!dayOk && <p className="mt-1.5 text-[11.5px] text-amber-700">Date: today or up to {backDays} days back.</p>}
 
               <div className="mt-4 rounded-2xl border border-slate-200 divide-y divide-slate-100" data-bo-tasks>
-                {activeTasks.map((t) => {
+                {activeTasks.map((t, idx) => {
                   const v = qtys[t.code] || 0;
                   return (
                     <div key={t.code} className={`flex items-center gap-3 px-3.5 py-2.5 ${v ? 'bg-[#f3f8fc]' : ''}`} data-bo-task={t.code}>
+                      <span className="w-6 text-right text-xs font-medium text-slate-400 tabular-nums shrink-0">{idx + 1}</span>
                       <div className="flex-1 min-w-0">
                         <div className="text-[13px] font-medium text-slate-900 truncate">{t.name}</div>
                         <div className="text-[11px] text-slate-500 tabular-nums" data-bo-task-pts>{num(taskPts(t.code))} pts each{v ? ` · ${num(v * taskPts(t.code))} pts` : ''}</div>

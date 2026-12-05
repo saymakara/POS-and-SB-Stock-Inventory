@@ -6,7 +6,7 @@ import {
   Trophy, BarChart3, Building2, Users, Calendar, Layers, Award, Search, RefreshCw, Loader2,
   ChevronDown, ChevronLeft, ChevronRight, Cpu, Volume2, QrCode, CreditCard, TrendingUp, TrendingDown, Target,
   Sun, CheckSquare, Diamond, X, ArrowUpDown, ArrowUp, ArrowDown, ShieldCheck,
-  ClipboardList, List, MapPin, Tent, GripVertical,
+  ClipboardList, List, MapPin, Tent, GripVertical, Briefcase,
 } from 'lucide-react';
 import {
   Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ComposedChart, ReferenceArea,
@@ -32,6 +32,7 @@ import {
   KpiDailyBranchRaw, KpiDailyStaffRaw, KpiTimeBucketRaw, kpiRegionalRuleMap, kpiTargetsForRegion, kpiHasRegionalPoints,
   kpiGradeForStaff, kpiDefaultGrade, kpiGradeStaffTarget, type KpiRegionalGrade,
 } from '../services/kpiService';
+import { isHoTaskCode } from '../services/hoSupportService';
 import { getCambodiaHoliday, getMonthWorkDaysSummary, isWeekendDay } from '../utils/cambodiaHolidays';
 import { todayPP, addDaysYmd, diffDaysYmd, formatRangeLabelPP } from '../utils/time';
 import { SPRING_TAB_PILL, SHARED_LAYOUT_IDS, ACCORDION_EXPAND_VARIANTS } from '../utils/animationRules';
@@ -1251,6 +1252,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
   }, []);
   const [subCatSearch, setSubCatSearch] = useState('');
   const [subCatActiveOnly, setSubCatActiveOnly] = useState(true);
+  const [subCatIncludeBackOffice, setSubCatIncludeBackOffice] = useState(false);
   const [subCatRankBy, setSubCatRankBy] = useState<'points' | 'tasks'>('points');
   const [subCatViewMode, setSubCatViewMode] = useState<'graph' | 'table'>('graph');
   const [hoveredSubCatCode, setHoveredSubCatCode] = useState<string | null>(null);
@@ -2995,9 +2997,17 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
     });
   }, [data, allTimeKpi, granularity, period, range, ruleMap, regionalRuleMap, timelineSortKey, timelineSortDir, ppDirectoryScope, totals, isAdmin, userBranchId, branchFilter, isTaskMode]);
 
-  const subCategoryBreakdown = useMemo(
+  const rawSubCategoryBreakdown = useMemo(
     () => buildSubCategoryItemsByRegion(totals.raw, totals.rawReg, ruleMap, regionalRuleMap),
     [totals.raw, totals.rawReg, ruleMap, regionalRuleMap]
+  );
+  const backOfficeSubCatCount = useMemo(
+    () => rawSubCategoryBreakdown.filter((sc) => isHoTaskCode(sc.code)).length,
+    [rawSubCategoryBreakdown]
+  );
+  const subCategoryBreakdown = useMemo(
+    () => (subCatIncludeBackOffice ? rawSubCategoryBreakdown : rawSubCategoryBreakdown.filter((sc) => !isHoTaskCode(sc.code))),
+    [rawSubCategoryBreakdown, subCatIncludeBackOffice]
   );
   // (3 Dec 2026) KHQR Print & Laminate shows as many tasks as all KHQR Installations (New Installation + Replacement);
   // still not added to the task totals, so the installations are not counted twice
@@ -5801,6 +5811,25 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
                         {/* View Options & Active Filter */}
                         <div className="flex flex-wrap items-center gap-2">
+                          {/* Back Office KPI Include / Exclude Toggle (default: Exclude) */}
+                          <button
+                            type="button"
+                            onClick={() => setSubCatIncludeBackOffice((v) => !v)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border shadow-2xs cursor-pointer transition ${
+                              subCatIncludeBackOffice
+                                ? 'bg-sky-50 text-[#1e5b88] border-sky-200 hover:bg-sky-100/80'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                            }`}
+                            title={subCatIncludeBackOffice ? 'Click to exclude Back Office KPI tasks' : 'Click to include Back Office KPI tasks'}
+                            aria-pressed={subCatIncludeBackOffice}
+                          >
+                            <Briefcase className={`w-3.5 h-3.5 ${subCatIncludeBackOffice ? 'text-[#1e5b88]' : 'text-slate-400'}`} />
+                            <span>
+                              {subCatIncludeBackOffice ? 'Back Office: Included' : 'Back Office: Excluded'}
+                              {backOfficeSubCatCount > 0 ? ` (${backOfficeSubCatCount})` : ''}
+                            </span>
+                          </button>
+
                           {/* Active Only Filter */}
                           <button
                             type="button"
@@ -6432,7 +6461,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
             </AnimatePresence>
           </div>
         </section>
-  ), [printLamTasks, taskVol, activeSubCategoryCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
+  ), [printLamTasks, taskVol, activeSubCategoryCount, backOfficeSubCatCount, catCardOrder, categoryFilter, displayedSubCategories, displayedSubCategoryPoints, displayedSubCategoryTasks, draggingCat, handleCategoryChange, hoveredSubCatCode, isTaskMode, moveCatCard, showSubCategories, subCatActiveOnly, subCatIncludeBackOffice, subCatRankBy, subCatSearch, subCatViewMode, subCategoryBreakdown, totalInSelectedCategory, totals.ccPoints, totals.ccTasks, totals.khqrMaterials, totals.khqrPoints, totals.khqrTasks, totals.mvPoints, totals.mvTasks, totals.posPoints, totals.posTasks, totals.raw.ccPrimary, totals.raw.ccSupp, totals.raw.extra, totals.raw.khqrInstall, totals.raw.khqrReplace, totals.raw.posInstall, totals.raw.posMaint, totals.raw.posReplace, totals.raw.sbInstall, totals.raw.sbMaint, totals.sbPoints, totals.sbTasks, totals.totalPoints, totals.totalTasks]);
 
   // (3 Dec 2026, speed) drawn again only when what it shows changes
   const top10Section = useMemo(() => (
