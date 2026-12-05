@@ -116,11 +116,13 @@ const KpiRuleRow = memo(function KpiRuleRow({
   const regValid = regTrim === '' || (!isNaN(Number(regTrim)) && Number(regTrim) >= 0);
   const regChanged = regValid && regTrim !== regSaved && !(regTrim !== '' && regSaved !== '' && Number(regTrim) === Number(regSaved));
 
-  const catStyle = CAT_COLORS[rule.category] || CAT_COLORS.Other;
+  const isBackOffice = isHoTaskCode(rule.code);
+  const catStyle = isBackOffice ? CAT_COLORS.Other : (CAT_COLORS[rule.category] || CAT_COLORS.Other);
   const CatIcon = catStyle.Icon;
+  const catLabel = isBackOffice ? 'Back Office' : rule.category;
   const ptsChanged = Number(draft) !== rule.points && !isNaN(Number(draft));
   // (5 Dec 2026) a Back Office task belongs to one region (its own tab): its points are edited as they are, never as a Regional override
-  const isReg = region === 'REG' && !isHoTaskCode(rule.code);
+  const isReg = region === 'REG' && !isBackOffice;
   const changed = isReg ? regChanged : ptsChanged;
   const busy = savingCode === rule.code || deletingCode === rule.code;
 
@@ -128,14 +130,16 @@ const KpiRuleRow = memo(function KpiRuleRow({
     <tr className={`hover:bg-slate-50/70 transition-colors ${isNew ? 'bg-sky-50/70' : !rule.active ? 'opacity-60' : ''}`}>
       <td className="py-2.5 px-3.5 text-right tabular-nums text-slate-500">{index + 1}</td>
       <td className="py-2.5 px-3.5">
-        <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-lg border ${catStyle.badge}`}>
-          <CatIcon className="w-3.5 h-3.5" /> {rule.category}
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-lg border whitespace-nowrap ${catStyle.badge}`}
+          title={isBackOffice ? 'Recorded in the portal: My Daily KPI' : undefined}
+        >
+          <CatIcon className="w-3.5 h-3.5 shrink-0" /> {catLabel}
         </span>
       </td>
       <td className="py-2.5 px-3.5 leading-tight">
         <div className="text-slate-900" title={rule.code}>
           {rule.subCategory}
-          {isHoTaskCode(rule.code) && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200" title="Recorded in the portal: My Daily KPI">Back Office</span>}
           {isNew && <span className="ml-1.5 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 border border-sky-200">New · set points</span>}
         </div>
       </td>
@@ -306,7 +310,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   );
 
   const { sorted: sortedRules, sort: ruleSort, toggle: toggleRuleSort } = useSort<KpiPointRule>(filteredRules, {
-    category: (r) => r.category,
+    category: (r) => (isHoTaskCode(r.code) ? 'Back Office' : r.category),
     subCategory: (r) => r.subCategory,
     description: (r) => r.description,
     unit: (r) => r.unit,
@@ -1230,8 +1234,8 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-900 text-sm">{deleteTarget.subCategory}</span>
-                  <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border shrink-0 ${(CAT_COLORS[deleteTarget.category] || CAT_COLORS.Other).badge}`}>
-                    {deleteTarget.category}
+                  <span className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border shrink-0 ${(isHoTaskCode(deleteTarget.code) ? CAT_COLORS.Other : (CAT_COLORS[deleteTarget.category] || CAT_COLORS.Other)).badge}`}>
+                    {isHoTaskCode(deleteTarget.code) ? 'Back Office' : deleteTarget.category}
                   </span>
                 </div>
                 <div className="text-slate-600">
