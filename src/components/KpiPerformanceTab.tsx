@@ -6079,9 +6079,15 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                 {activeItem && (() => {
                                   const activeStyle = CAT_COLORS[activeItem.category];
                                   const ActiveIcon = activeStyle.Icon;
+                                  const activeIsBo = isHoTaskCode(activeItem.code);
                                   return (
                                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1 text-slate-600 tabular-nums">
                                       <span className="font-bold text-slate-800">{activeRank}.</span>
+                                      <span className={`inline-flex items-center px-1.5 py-0.2 rounded border text-[10px] font-semibold ${
+                                        activeIsBo ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-sky-50 text-[#1e5b88] border-sky-200/80'
+                                      }`}>
+                                        {activeIsBo ? 'Back Office' : 'Field Staff'}
+                                      </span>
                                       <span className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded border text-[10px] font-semibold ${activeStyle.badge}`}>
                                         <ActiveIcon className="w-2.5 h-2.5 shrink-0" />
                                         {activeItem.category}
@@ -6120,7 +6126,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                               <div className="relative flex flex-col">
                                 {/* Vertical Y-axis spine + dashed X-axis gridlines aligned to bar scale */}
                                 <div className="pointer-events-none absolute inset-0 flex">
-                                  <div className="w-[132px] sm:w-[238px] md:w-[266px] shrink-0" />
+                                  <div className="w-[160px] sm:w-[300px] md:w-[348px] shrink-0" />
                                   <div className="flex-1 min-w-0 relative mr-[76px] sm:mr-[136px]">
                                     <div className="absolute inset-y-0 left-0 border-l-2 border-slate-400/85 z-10" />
                                     {scaleTicks.slice(1).map((tick) => (
@@ -6142,6 +6148,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                     const pctDisplay = formatSubCatSharePct(pct);
                                     const barPct = maxMetricVal > 0 ? (metricVal / maxMetricVal) * 100 : 0;
                                     const catStyle = CAT_COLORS[sc.category];
+                                    const isBoTask = isHoTaskCode(sc.code);
                                     const isBonusOnly = isTaskRank && isPointsOnlyBonusRule(sc.code) && sc.code !== 'KHQR_PRINT_LAMINATE';
                                     const isZero = metricVal === 0;
                                     const isTop = i === 0 && !isZero;
@@ -6171,8 +6178,8 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                         }
                                         className="group flex items-center rounded-md py-0.5 transition-colors hover:bg-sky-50/45 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
                                       >
-                                        {/* Y-Axis Label (Aligned rank column + aligned category dot + clean left-aligned task name) */}
-                                        <div className="w-[132px] sm:w-[238px] md:w-[266px] shrink-0 pl-1 sm:pl-1.5 pr-2.5 sm:pr-3.5 flex items-center gap-1.5 sm:gap-2 min-w-0">
+                                        {/* Y-Axis Label (Aligned rank column + aligned category dot + clean left-aligned task name + Field Staff / Back Office tag) */}
+                                        <div className="w-[160px] sm:w-[300px] md:w-[348px] shrink-0 pl-1 sm:pl-1.5 pr-2.5 sm:pr-3.5 flex items-center gap-1.5 sm:gap-2 min-w-0">
                                           <span
                                             className={`hidden sm:inline-block w-5 text-right text-[11px] font-mono tabular-nums shrink-0 ${
                                               isTop
@@ -6195,6 +6202,15 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                             }`}
                                           >
                                             {sc.label}
+                                          </span>
+                                          <span
+                                            className={`hidden sm:inline-flex items-center px-1.5 py-0.2 rounded text-[9.5px] font-semibold border whitespace-nowrap shrink-0 ${
+                                              isBoTask
+                                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                                : 'bg-sky-50 text-[#1e5b88] border-sky-200/80'
+                                            } ${isZero ? 'opacity-65' : ''}`}
+                                          >
+                                            {isBoTask ? 'Back Office' : 'Field Staff'}
                                           </span>
                                         </div>
 
@@ -6252,7 +6268,7 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
 
                               {/* X-Axis Metric Scale */}
                               <div className="mt-1 flex items-start">
-                                <div className="w-[132px] sm:w-[238px] md:w-[266px] shrink-0 pr-2.5 sm:pr-3.5 pt-1.5 text-right text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                <div className="w-[160px] sm:w-[300px] md:w-[348px] shrink-0 pr-2.5 sm:pr-3.5 pt-1.5 text-right text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                                   {isTaskRank ? 'Tasks' : 'Points'}
                                 </div>
                                 <div className="flex-1 min-w-0 pr-[76px] sm:pr-[136px]">
@@ -6320,7 +6336,16 @@ export const KpiPerformanceTab: React.FC<Props> = ({ role, userBranchId, branche
                                       {i + 1}
                                     </td>
                                     <td className="py-3 px-2.5 font-semibold text-slate-900 whitespace-nowrap">
-                                      {sc.label}
+                                      <span>{sc.label}</span>
+                                      <span
+                                        className={`ml-2 inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold border align-middle ${
+                                          isHoTaskCode(sc.code)
+                                            ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                            : 'bg-sky-50 text-[#1e5b88] border-sky-200/80'
+                                        }`}
+                                      >
+                                        {isHoTaskCode(sc.code) ? 'Back Office' : 'Field Staff'}
+                                      </span>
                                     </td>
                                     <td className="py-3 px-2.5 text-slate-600 whitespace-nowrap">
                                       {sc.category}
