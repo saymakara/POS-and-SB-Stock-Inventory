@@ -45,6 +45,7 @@ import { SPRING_TAB_PILL } from '../utils/animationRules';
 import { KpiEventSettingsCard } from './KpiEventSettingsCard';
 import { KpiRegionalGradesCard } from './KpiRegionalGradesCard';
 import { hoTaskCode, isHoTaskCode } from '../services/hoSupportService';
+import { BackOfficeTaskBatch } from './BackOfficeTaskBatch';
 
 export const CAT_COLORS: Record<KpiCategory, { hex: string; badge: string; bar: string; dot: string; Icon: React.ElementType }> = {
   'POS Terminal': { hex: '#184e77', badge: 'bg-[#184e77]/10 text-[#184e77] border-[#184e77]/20 font-semibold', bar: 'bg-[#184e77]', dot: 'bg-[#184e77]', Icon: Cpu },
@@ -279,6 +280,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
   // (4 Dec 2026) Back Office task: recorded in the portal (sidebar -> My Daily KPI), code MV_HO_<NAME>
   const [newBo, setNewBo] = useState(false);
 
+  const existingCodes = useMemo(() => new Set(rules.map((r) => r.code)), [rules]);
   const [tForm, setTForm] = useState(targets);
   const shownDaily = isReg && typeof tForm.regional?.staffDailyTarget === 'number' ? tForm.regional.staffDailyTarget : tForm.staffDailyTarget;
   const [savingTargets, setSavingTargets] = useState(false);
@@ -946,7 +948,7 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
 
         {isAdmin && showAdd && (
           <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-            <form onSubmit={handleAddRule} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+            <form onSubmit={handleAddRule} className={newBo ? 'block' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end'}>
               <label className="sm:col-span-2 lg:col-span-6 flex items-start gap-2 text-xs text-slate-700 cursor-pointer" data-kpi-bo-toggle>
                 <input
                   type="checkbox"
@@ -960,9 +962,10 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 />
                 <span>
                   <span className="font-semibold">Back Office task</span>
-                  <span className="text-slate-500"> · recorded in the portal, not in the Merchant Visit app: each portal user records their own in My Daily KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name.</span>
+                  <span className="text-slate-500"> · recorded in the portal, not in the Merchant Visit app: each portal user records their own in My Daily KPI (sidebar); it counts in KPI Performance like any task. The code is made from the task name. Add several at once below.</span>
                 </span>
               </label>
+              {!newBo && (<>
               <div>
                 <label className="block text-[11px] text-slate-600 mb-1">Task Code</label>
                 <input
@@ -1041,7 +1044,17 @@ export const KpiRulesAdminSection = memo(function KpiRulesAdminSection({
                 </button>
                 <button type="button" onClick={() => setShowAdd(false)} className="btn btn-secondary text-xs py-1.5 px-2.5">Cancel</button>
               </div>
+              </>)}
             </form>
+            {newBo && (
+              <BackOfficeTaskBatch
+                existingCodes={existingCodes}
+                defaultCategory={newCat}
+                onSaved={onRuleSaved}
+                onClose={() => { setShowAdd(false); setNewBo(false); setNewCode(''); setNewSub(''); }}
+                toast={toast}
+              />
+            )}
           </div>
         )}
 

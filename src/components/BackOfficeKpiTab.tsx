@@ -7,16 +7,22 @@
  *   - the tasks and their points: only Super Admin, in Settings -> KPI Points & Rules ("Back Office task", code MV_HO_<NAME>)
  *   - the results (points, task count, targets, ranking): KPI Performance
  * Each entry is saved as Merchant Visit task(s) of that staff member, so KPI Performance counts it like an app task.
+ * (5 Dec 2026) My KPI points: today, each of the last days and this month, with the targets - the SAME figures as
+ * KPI Performance (its KPI summary, read with the user's own sign-in; points of every task: app tasks and these).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase, CalendarDays, CheckCircle2, CircleDashed, FileSpreadsheet, ListChecks, Loader2, Minus, Plus, RefreshCw, Save,
-  Search, Settings, Trash2, Trophy, AlertTriangle,
+  Search, Settings, Trash2, Trophy, AlertTriangle, Target,
 } from 'lucide-react';
 import { addHoEntry, deleteHoEntry, fetchHoEntries, fetchHoSetup, HO_SQL3_MSG, type HoEntry, type HoMe, type HoTask } from '../services/hoSupportService';
 import { todayPP, addDaysYmd } from '../utils/time';
 import { downloadCsv } from '../utils/exportCsv';
 import { UserRole } from '../types';
+import { fetchKpiSummary, kpiPeriodRange, computeKpiPoints, type KpiDashboardData, type KpiPointRule } from '../services/kpiService';
+
+const normId = (v: string) => String(v || '').trim().toLowerCase();
+const pct = (v: number, t: number) => (t > 0 ? Math.round((v / t) * 100) : 0);
 
 const LOAD_DAYS = 31;                                   // own entries of the last 31 days
 const MAX_QTY = 50;
@@ -56,6 +62,11 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const [me, setMe] = useState<HoMe | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  // (5 Dec 2026) my KPI points: the KPI summary of this month (also holds the day-by-day points of the last months)
+  const [kpi, setKpi] = useState<KpiDashboardData | null>(null);
+  const [kpiBusy, setKpiBusy] = useState(false);
+  const [kpiErr, setKpiErr] = useState('');
+  const [kpiAt, setKpiAt] = useState<number>(0);
 
   // daily entry
   const [day, setDay] = useState(today);
@@ -70,6 +81,21 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(ROWS_STEP);
   const [delBusy, setDelBusy] = useState<string | null>(null);
+
+  const loadKpi = useCallback(async (force = false) => {
+    setKpiBusy(true);
+    try {
+      const r = kpiPeriodRange('MONTH');
+      setKpi(await fetchKpiSummary(r.from, r.to, force));
+      setKpiErr('');
+      setKpiAt(Date.now());
+    } catch (x) {
+      setKpiErr(x instanceof Error ? x.message : String(x));
+    } finally {
+      setKpiBusy(false);
+    }
+  }, []);
+  useEffect(() => { void loadKpi(); }, [loadKpi]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,10 +130,45 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     }
     return out;
   }, [entries, staffId, today, backDays]);
+  // ── (5 Dec 2026) my KPI points: as KPI Performance works them out ──
+  const ruleMap = useMemo(() => {
+    const m = new Map<string, KpiPointRule>();
+    (kpi?.rules || []).forEach((r) => m.set(r.code, r));
+    return m;
+  }, [kpi]);
+  const taskPts = useCallback((code: string) => {
+    const r = ruleMap.get(code);
+    if (r) return r.active ? r.points : 0;
+    return tasks.find((t) => t.code === code)?.points || 0;
+  }, [ruleMap, tasks]);
+  const myKey = normId(me?.staffId || '');
+  const dayPts = useMemo(() => {
+    const m = new Map<string, { pts: number; tasks: number }>();
+    if (!myKey) return m;
+    (kpi?.dailyStaff || []).forEach((d) => {
+      if (normId(d.staffId) !== myKey) return;
+      const o = m.get(d.day) || { pts: 0, tasks: 0 };
+      o.pts += Number(d.totalPts) || 0;
+      o.tasks += Number(d.totalTasks) || 0;
+      m.set(d.day, o);
+    });
+    return m;
+  }, [kpi, myKey]);
+  const monthPts = useMemo(() => {
+    const row = myKey ? (kpi?.staff || []).find((x) => normId(x.staffId) === myKey) : undefined;
+    if (!row) return { pts: 0, tasks: 0 };
+    const c = computeKpiPoints(row, ruleMap, { splitBooth: true });
+    return { pts: c.totalPoints, tasks: c.totalTasks };
+  }, [kpi, myKey, ruleMap]);
+  const todayPts = dayPts.get(today) || { pts: 0, tasks: 0 };
+  const dailyTarget = Number(kpi?.targets?.staffDailyTarget) || 0;
+  const monthlyTarget = Number(kpi?.targets?.staffMonthlyTarget) || 0;
+
   const canDelete = (e: HoEntry) => selfMode && e.staffId === me?.staffId && e.day >= addDaysYmd(today, -backDays);
 
   // ── daily entry ──
   const formQty = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0), 0), [activeTasks, qtys]);
+  const formPts = useMemo(() => activeTasks.reduce((s, t) => s + (qtys[t.code] || 0) * taskPts(t.code), 0), [activeTasks, qtys, taskPts]);
   const alreadyThatDay = useMemo(() => entries.filter((e) => e.staffId === staffId && e.day === day), [entries, staffId, day]);
   const setQty = (code: string, v: number) => setQtys((m) => ({ ...m, [code]: Math.max(0, Math.min(MAX_QTY, Math.round(Number.isFinite(v) ? v : 0))) }));
   const dayOk = !!day && day <= today && day >= addDaysYmd(today, -backDays);
@@ -129,6 +190,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     setQtys((m) => { const n = { ...m }; done.forEach((c) => { delete n[c]; }); return n; });   // what failed stays, to save again
     if (!failed.length) setNote('');
     try { setEntries(await fetchHoEntries(LOAD_DAYS)); } catch { /* the next refresh shows them */ }
+    if (done.length) void loadKpi(true);                               // my points follow at once
     if (done.length) triggerToast(`Saved (${fmtDay(day)}): ${done.length} task${done.length === 1 ? '' : 's'}. KPI Performance updated.`);
     if (failed.length) triggerToast(`Not saved: ${failed.join(' · ')}`);
     setSaving(false);
@@ -144,6 +206,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   }, [entries, range, q, today, me]);
   useEffect(() => { setShown(ROWS_STEP); }, [range, q]);
   const filteredQty = useMemo(() => filtered.reduce((s, e) => s + e.qty, 0), [filtered]);
+  const filteredPts = useMemo(() => filtered.reduce((s, e) => s + e.qty * taskPts(e.code), 0), [filtered, taskPts]);
 
   const remove = async (e: HoEntry) => {
     if (!window.confirm(`Delete ${e.task} × ${e.qty} of ${e.staffName} (${fmtDay(e.day)})?\n\nIt is removed from KPI Performance.`)) return;
@@ -151,6 +214,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
     try {
       await deleteHoEntry(e.batch);
       setEntries((list) => list.filter((x) => x.batch !== e.batch));
+      void loadKpi(true);
       triggerToast('Entry deleted. KPI Performance updated.');
     } catch (x) {
       triggerToast(`Not deleted: ${x instanceof Error ? x.message : String(x)}`);
@@ -160,8 +224,8 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
   };
 
   const exportCsv = () => {
-    downloadCsv(`back-office-kpi-${today}`, ['Date', 'Staff ID', 'Staff', 'Task', 'Qty', 'Note', 'Recorded by'],
-      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, e.note, e.recordedBy]));
+    downloadCsv(`back-office-kpi-${today}`, ['Date', 'Staff ID', 'Staff', 'Task', 'Qty', 'Points', 'Note', 'Recorded by'],
+      filtered.map((e) => [e.day, e.staffId, e.staffName, e.task, e.qty, num(e.qty * taskPts(e.code)), e.note, e.recordedBy]));
   };
 
   return (
@@ -179,7 +243,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
             </p>
           </div>
           <div className="flex items-center flex-wrap gap-2.5 shrink-0">
-            <button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh My Daily KPI"
+            <button type="button" onClick={() => { void load(); void loadKpi(true); }} disabled={loading} aria-label="Refresh My Daily KPI"
               className={`${BTN2} bg-[#eaf4f2] hover:bg-[#d5eae6] text-[#1d5c55] border-[#c3e0da] disabled:cursor-wait`}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden />{loading ? 'Refreshing…' : 'Refresh'}
             </button>
@@ -203,6 +267,48 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
           <AlertTriangle className="w-4 h-4 shrink-0 mt-px" aria-hidden />
           <span>Your Staff ID ({me.staffId}) is not in the KPI staff list yet, so your tasks do not show in KPI Performance. Ask Admin HQ to add you (Staff Directory → KPI role).</span>
         </div>
+      )}
+
+      {selfMode && (
+        <section className={`${CARD} p-5 sm:p-6`} data-bo-points aria-label="My KPI points">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><Trophy className="w-4 h-4 text-amber-600" aria-hidden />My KPI points</h2>
+            <span className="text-[11.5px] text-slate-500" data-bo-points-note>
+              {kpiBusy && !kpi ? 'Loading…' : kpiErr && !kpi ? 'Points could not be read now – tap Refresh.' : <>All your KPI tasks (app and portal) · same figures as KPI Performance{kpiAt ? ` · ${new Date(kpiAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}{kpiBusy ? ' · updating…' : ''}</>}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              { id: 'today', label: 'Today', v: todayPts, t: dailyTarget, tl: 'Daily target' },
+              { id: 'month', label: 'This month', v: monthPts, t: monthlyTarget, tl: 'Monthly target' },
+            ].map((x) => {
+              const p = pct(x.v.pts, x.t);
+              return (
+                <div key={x.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4" data-bo-pts={x.id}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[12px] font-semibold uppercase tracking-wider text-slate-500">{x.label}</span>
+                    <span className="text-[11.5px] text-slate-500 tabular-nums">{num(x.v.tasks)} task{x.v.tasks === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1.5">
+                    <span className="text-[28px] leading-none font-semibold text-slate-900 tabular-nums" data-bo-pts-value>{num(x.v.pts)}</span>
+                    <span className="text-[13px] text-slate-500">pts</span>
+                  </div>
+                  {x.t > 0 ? (
+                    <>
+                      <div className="mt-3 h-2 rounded-full bg-slate-200 overflow-hidden" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${x.label}: ${p}% of the ${x.tl.toLowerCase()}`}>
+                        <div className={`h-full rounded-full ${p >= 100 ? 'bg-emerald-500' : p >= 70 ? 'bg-[#1e5b88]' : 'bg-amber-500'}`} style={{ width: `${Math.min(100, p)}%` }} />
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-[11.5px] text-slate-600">
+                        <span className="inline-flex items-center gap-1"><Target className="w-3 h-3" aria-hidden />{x.tl}: {num(x.t)} pts</span>
+                        <span className={`font-semibold tabular-nums ${p >= 100 ? 'text-emerald-700' : 'text-slate-700'}`} data-bo-pts-pct>{p}%</span>
+                      </div>
+                    </>
+                  ) : <p className="mt-3 text-[11.5px] text-slate-500">No target set.</p>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {selfMode && (
@@ -247,7 +353,10 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   const v = qtys[t.code] || 0;
                   return (
                     <div key={t.code} className={`flex items-center gap-3 px-3.5 py-2.5 ${v ? 'bg-[#f3f8fc]' : ''}`} data-bo-task={t.code}>
-                      <div className="flex-1 min-w-0 text-[13px] font-medium text-slate-900 truncate">{t.name}</div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[13px] font-medium text-slate-900 truncate">{t.name}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums" data-bo-task-pts>{num(taskPts(t.code))} pts each{v ? ` · ${num(v * taskPts(t.code))} pts` : ''}</div>
+                      </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button type="button" onClick={() => setQty(t.code, v - 1)} disabled={!v} aria-label={`Less ${t.name}`}
                           className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"><Minus className="w-3.5 h-3.5" /></button>
@@ -274,7 +383,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
 
               <div className="mt-4 flex items-center justify-between gap-3">
                 <span className="text-[12.5px] text-slate-600" data-bo-total>
-                  {formQty ? <><b className="text-slate-900 tabular-nums">{num(formQty)}</b> task{formQty === 1 ? '' : 's'} to save</> : 'No task entered'}
+                  {formQty ? <><b className="text-slate-900 tabular-nums">{num(formQty)}</b> task{formQty === 1 ? '' : 's'} to save · <b className="text-slate-900 tabular-nums" data-bo-form-pts>{num(formPts)}</b> pts</> : 'No task entered'}
                 </span>
                 <button type="button" onClick={() => void saveDaily()} disabled={!canSave} data-bo-save
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold bg-[#002F4A] text-white hover:bg-[#0F5078] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed">
@@ -289,19 +398,25 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
         {(
           <section className={`${CARD} xl:col-span-5 p-5 sm:p-6 min-w-0`} data-bo-mydays>
             <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><CalendarDays className="w-4 h-4 text-[#1e5b88]" aria-hidden />My last days</h2>
-            <p className="text-[12px] text-slate-500 mt-0.5">Tap a day to record or add tasks for it.</p>
+            <p className="text-[12px] text-slate-500 mt-0.5">Points of each day (all your KPI tasks). Tap a day to record or add tasks for it.</p>
             <ul className="mt-3 divide-y divide-slate-100">
               {myDays.map((d) => (
                 <li key={d.day}>
                   <button type="button" onClick={() => { setDay(d.day); formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} data-bo-myday={d.day}
                     className={`w-full flex items-center gap-2.5 py-2 px-1.5 text-left rounded-lg cursor-pointer hover:bg-slate-50 ${day === d.day ? 'bg-[#f3f8fc]' : ''}`}>
-                    {d.qty > 0
+                    {d.qty > 0 || (dayPts.get(d.day)?.pts || 0) > 0
                       ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-label="Recorded" />
                       : <CircleDashed className="w-4 h-4 text-slate-400 shrink-0" aria-label="Nothing recorded" />}
                     <span className="flex-1 text-[13px] text-slate-900">{d.day === today ? 'Today' : fmtDay(d.day)}</span>
-                    <span className={`text-[12px] tabular-nums ${d.qty > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
-                      {d.qty > 0 ? `${num(d.qty)} task${d.qty === 1 ? '' : 's'}` : 'Nothing yet'}
-                    </span>
+                    {(() => {
+                      const dp = dayPts.get(d.day);
+                      const pts = dp?.pts || 0, n = Math.max(dp?.tasks || 0, d.qty);
+                      return (
+                        <span className={`text-[12px] tabular-nums ${pts > 0 || n > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`} data-bo-myday-pts>
+                          {pts > 0 || n > 0 ? `${num(pts)} pts · ${num(n)} task${n === 1 ? '' : 's'}` : 'Nothing yet'}
+                        </span>
+                      );
+                    })()}
                   </button>
                 </li>
               ))}
@@ -322,7 +437,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2"><ListChecks className="w-4 h-4 text-[#1e5b88]" aria-hidden />My recorded tasks</h2>
-            <p className="text-[12px] text-slate-500 mt-0.5">{filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks. A wrong entry: delete it and record it again (up to {backDays} days back; older entries are locked).</p>
+            <p className="text-[12px] text-slate-500 mt-0.5">{filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'} · {num(filteredQty)} tasks · {num(filteredPts)} pts. A wrong entry: delete it and record it again (up to {backDays} days back; older entries are locked).</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="Period"
@@ -345,7 +460,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
             <thead>
               <tr className="text-[10.5px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
                 <th className="py-2 pr-3">Date</th><th className="py-2 pr-3">Task</th>
-                <th className="py-2 pr-3 text-right">Qty</th><th className="py-2 pr-3">Note</th><th className="py-2 pr-3">Recorded by</th><th className="py-2" />
+                <th className="py-2 pr-3 text-right">Qty</th><th className="py-2 pr-3 text-right">Points</th><th className="py-2 pr-3">Note</th><th className="py-2 pr-3">Recorded by</th><th className="py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -354,6 +469,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                   <td className="py-2 pr-3 tabular-nums text-slate-600 whitespace-nowrap">{fmtDay(e.day)}</td>
                   <td className="py-2 pr-3 text-slate-700">{e.task}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{e.qty}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-slate-700" data-bo-entry-pts>{num(e.qty * taskPts(e.code))}</td>
                   <td className="py-2 pr-3 text-slate-500 max-w-[260px] truncate" title={e.note}>{e.note || '—'}</td>
                   <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{e.recordedBy}</td>
                   <td className="py-2 text-right">
@@ -366,7 +482,7 @@ export const BackOfficeKpiTab: React.FC<BackOfficeKpiTabProps> = ({ role, trigge
                 </tr>
               ))}
               {!filtered.length && (
-                <tr><td colSpan={6} className="py-8 text-center text-slate-500">{loading ? 'Loading…' : 'No task recorded in this period.'}</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-slate-500">{loading ? 'Loading…' : 'No task recorded in this period.'}</td></tr>
               )}
             </tbody>
           </table>
